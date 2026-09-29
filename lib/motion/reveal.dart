@@ -13,6 +13,7 @@
 // starts the first time a widget is on screen.
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Curves and timings shared by everything that arrives, so the whole app
@@ -78,3 +79,271 @@ final Animatable<Offset> _riseTween = Tween(
   begin: const Offset(0, 0.04),
   end: Offset.zero,
 ).chain(CurveTween(curve: Motion.land));
+
+// ---------------------------------------------------------------------------
+// Render objects
+
+/// A proxy that repaints whenever its progress changes.
+abstract class _RenderFollow extends RenderProxyBox {
+  _RenderFollow(this._progress);
+
+  ValueListenable<double> _progress;
+
+  set progress(ValueListenable<double> value) {
+    if (identical(value, _progress)) return;
+    if (attached) _progress.removeListener(changed);
+    _progress = value;
+    if (attached) _progress.addListener(changed);
+    changed();
+  }
+
+  double get t => _progress.value;
+
+  void changed() => markNeedsPaint();
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _progress.addListener(changed);
+  }
+
+  @override
+  void detach() {
+    _progress.removeListener(changed);
+    super.detach();
+  }
+}
+
+RenderParagraph? _paragraphIn(RenderObject? node) {
+  if (node == null) return null;
+  if (node is RenderParagraph) return node;
+  RenderParagraph? found;
+  node.visitChildren((child) => found ??= _paragraphIn(child));
+  return found;
+}
+
+/// The plain text and its style, if [p] holds one run of plain text.
+(String, TextStyle)? _plain(RenderParagraph p) {
+  final span = p.text;
+  if (span is! TextSpan || (span.children?.isNotEmpty ?? false)) return null;
+  final style = span.style;
+  if (style == null) return null;
+  return (span.text ?? '', style);
+}
+
+/// A TextPainter laid out exactly as [p] lays out its text.
+TextPainter _mirror(RenderParagraph p) {
+  final c = p.constraints;
+  final wraps = p.softWrap || p.overflow == TextOverflow.ellipsis;
+  return TextPainter(
+    text: p.text,
+    textAlign: p.textAlign,
+    textDirection: p.textDirection,
+    textScaler: p.textScaler,
+    maxLines: p.maxLines,
+    ellipsis: p.overflow == TextOverflow.ellipsis ? '…' : null,
+    locale: p.locale,
+    strutStyle: p.strutStyle,
+    textWidthBasis: p.textWidthBasis,
+    textHeightBehavior: p.textHeightBehavior,
+  )..layout(
+    minWidth: c.minWidth,
+    maxWidth: wraps ? c.maxWidth : double.infinity,
+  );
+}
+
+Offset _originOf(RenderBox box, RenderObject ancestor) =>
+    MatrixUtils.transformPoint(box.getTransformTo(ancestor), Offset.zero);
+
+// --- Lines rising through slots --------------------------------------------
+
+/// Text that rises into place a line at a time, each line coming up from
+/// behind its own edge like type through a slot. [child] must be a Text.
+class LineReveal extends SingleChildRenderObjectWidget {
+  const LineReveal({
+    super.key,
+    required this.progress,
+    this.stagger = 0.16,
+    required Widget super.child,
+  });
+
+  final ValueListenable<double> progress;
+
+  /// How long after the line above each line starts, as a share of the time
+  /// one line takes.
+  final double stagger;
+
+  @override
+  RenderLineReveal createRenderObject(BuildContext context) =>
+      RenderLineReveal(progress, stagger);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderLineReveal renderObject) {
+    renderObject
+      ..progress = progress
+      ..stagger = stagger;
+  }
+}
+
+class _Line {
+  _Line(this.painter, this.at, this.slot);
+
+  final TextPainter painter;
+
+  /// Where the line is painted once it has arrived, and the slot it rises
+  /// through, both relative to the paragraph.
+  final Offset at;
+  final Rect slot;
+}
+
+class RenderLineReveal extends _RenderFollow {
+  RenderLineReveal(super.progress, this._stagger);
+
+  double _stagger;
+  set stagger(double value) {
+    if (value == _stagger) return;
+    _stagger = value;
+    markNeedsPaint();
+  }
+
+  List<_Line>? _lines;
+  Offset _origin = Offset.zero;
+  bool _stale = true;
+
+  /// How many lines the text was split into.
+  @visibleForTesting
+  int get lineCount {
+    _split();
+    return _lines?.length ?? 0;
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _stale = true;
+  }
+
+  @override
+  void detach() {
+    _drop();
+    super.detach();
+  }
+
+  void _drop() {
+    for (final line in _lines ?? const <_Line>[]) {
+      line.painter.dispose();
+    }
+    _lines = null;
+    _stale = true;
+  }
+
+  // Splits the text into lines broken exactly where the Text breaks them,
+  // each with its own painter, so one line can move without its neighbours.
+  // Done once per layout, and only when the text actually has to move.
+  void _split() {
+    if (!_stale) return;
+    _drop();
+    _stale = false;
+    final p = _paragraphIn(child);
+    if (p == null || !p.hasSize) return;
+    final plain = _plain(p);
+    if (plain == null) return;
+    final (text, style) = plain;
+    final layout = _mirror(p);
+    if (layout.didExceedMaxLines) {
+      layout.dispose();
+      return;
+    }
+    _origin = _originOf(p, this);
+    final metrics = layout.computeLineMetrics();
+    final starts = [
+      for (final m in metrics)
+        layout
+            .getPositionForOffset(
+              Offset(m.left + 0.5, m.baseline - m.ascent / 2),
+            )
+            .offset,
+    ];
+    final lines = <_Line>[];
+    for (var i = 0; i < metrics.length; i++) {
+      final m = metrics[i];
+      final end = i + 1 < metrics.length ? starts[i + 1] : text.length;
+      if (starts[i] < 0 || end > text.length || end <= starts[i]) continue;
+      final words = text.substring(starts[i], end).trimRight();
+      if (words.isEmpty) continue;
+      final painter = TextPainter(
+        text: TextSpan(text: words, style: style),
+        textDirection: p.textDirection,
+        textScaler: p.textScaler,
+        locale: p.locale,
+        strutStyle: p.strutStyle,
+        textHeightBehavior: p.textHeightBehavior,
+      )..layout();
+      final baseline = painter.computeDistanceToActualBaseline(
+        TextBaseline.alphabetic,
+      );
+      // The slot is a little taller than the line, so accents and tails
+      // are not clipped once the line is home.
+      final pad = (m.ascent + m.descent) * 0.18;
+      lines.add(
+        _Line(
+          painter,
+          Offset(m.left, m.baseline - baseline),
+          Rect.fromLTRB(
+            -2 * pad,
+            m.baseline - m.ascent - pad,
+            p.size.width + 2 * pad,
+            m.baseline + m.descent + pad,
+          ),
+        ),
+      );
+    }
+    layout.dispose();
+    _lines = lines;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    final v = t;
+    if (v >= 1) {
+      context.paintChild(child, offset);
+      return;
+    }
+    if (v <= 0) return;
+    _split();
+    final lines = _lines;
+    if (lines == null) {
+      // Not one plain run of text, or cut short: rise as a single block.
+      final drop = (1 - Motion.land.transform(v)) * size.height;
+      context.pushClipRect(
+        needsCompositing,
+        offset,
+        Offset.zero & size,
+        (context, offset) =>
+            context.paintChild(child, offset.translate(0, drop)),
+      );
+      return;
+    }
+    final canvas = context.canvas;
+    final total = 1 + _stagger * (lines.length - 1);
+    final origin = offset + _origin;
+    for (var i = 0; i < lines.length; i++) {
+      final local = v * total - i * _stagger;
+      if (local <= 0) break;
+      final line = lines[i];
+      if (local >= 1) {
+        line.painter.paint(canvas, origin + line.at);
+        continue;
+      }
+      final slot = line.slot.shift(origin);
+      final drop = (1 - Motion.land.transform(local)) * slot.height;
+      canvas
+        ..save()
+        ..clipRect(slot);
+      line.painter.paint(canvas, origin + line.at.translate(0, drop));
+      canvas.restore();
+    }
+  }
+}
