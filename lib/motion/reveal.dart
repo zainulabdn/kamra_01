@@ -512,3 +512,221 @@ class RenderDecode extends _RenderFollow {
     }
   }
 }
+
+// --- Figures that roll -----------------------------------------------------
+
+/// Text that rolls to its new value like an odometer whenever it changes:
+/// each character that differs turns over in its own column, the right-hand
+/// columns first, upwards for a larger number and downwards for a smaller
+/// one. For one line in a monospaced font.
+class RollText extends StatefulWidget {
+  const RollText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.textKey,
+    this.textAlign,
+    this.overflow,
+    this.duration = const Duration(milliseconds: 620),
+  });
+
+  final String text;
+  final TextStyle style;
+
+  /// Key for the Text inside (tests read the value from it).
+  final Key? textKey;
+  final TextAlign? textAlign;
+  final TextOverflow? overflow;
+  final Duration duration;
+
+  @override
+  State<RollText> createState() => _RollTextState();
+}
+
+class _RollTextState extends State<RollText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _roll = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+    value: 1,
+  );
+  String _from = '';
+  bool _up = true;
+
+  @override
+  void dispose() {
+    _roll.dispose();
+    super.dispose();
+  }
+
+  static double _digits(String s) {
+    var n = 0.0;
+    for (final c in s.codeUnits) {
+      if (c >= 0x30 && c <= 0x39) n = n * 10 + (c - 0x30);
+    }
+    return n;
+  }
+
+  @override
+  void didUpdateWidget(RollText old) {
+    super.didUpdateWidget(old);
+    if (old.text == widget.text) return;
+    _from = old.text;
+    _up = _digits(widget.text) >= _digits(old.text);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _roll.value = 1;
+    } else {
+      _roll.forward(from: 0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _Roll(
+    progress: _roll,
+    from: _from,
+    to: widget.text,
+    up: _up,
+    child: Text(
+      widget.text,
+      key: widget.textKey,
+      style: widget.style,
+      textAlign: widget.textAlign,
+      overflow: widget.overflow,
+      maxLines: 1,
+    ),
+  );
+}
+
+class _Roll extends SingleChildRenderObjectWidget {
+  const _Roll({
+    required this.progress,
+    required this.from,
+    required this.to,
+    required this.up,
+    required Widget super.child,
+  });
+
+  final ValueListenable<double> progress;
+  final String from, to;
+  final bool up;
+
+  @override
+  _RenderRoll createRenderObject(BuildContext context) =>
+      _RenderRoll(progress, from, to, up);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRoll renderObject) {
+    renderObject
+      ..progress = progress
+      ..from = from
+      ..to = to
+      ..up = up;
+  }
+}
+
+class _RenderRoll extends _RenderFollow {
+  _RenderRoll(super.progress, this._from, this._to, this._up);
+
+  String _from, _to;
+  bool _up;
+
+  set from(String value) {
+    if (value == _from) return;
+    _from = value;
+    markNeedsPaint();
+  }
+
+  set to(String value) {
+    if (value == _to) return;
+    _to = value;
+    markNeedsPaint();
+  }
+
+  set up(bool value) {
+    if (value == _up) return;
+    _up = value;
+    markNeedsPaint();
+  }
+
+  _Glyphs? _glyphs;
+  Offset _origin = Offset.zero;
+  double _height = 0;
+  bool _stale = true;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _stale = true;
+  }
+
+  void _measure() {
+    if (!_stale) return;
+    _stale = false;
+    _glyphs = null;
+    final p = _paragraphIn(child);
+    if (p == null || !p.hasSize) return;
+    final plain = _plain(p);
+    if (plain == null) return;
+    final layout = _mirror(p);
+    final lines = layout.computeLineMetrics();
+    _height = layout.height;
+    layout.dispose();
+    if (lines.length != 1) return;
+    _origin = _originOf(p, this) + Offset(lines.first.left, 0);
+    _glyphs = _Glyphs.of(plain.$2, p.textScaler);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    final v = t;
+    if (v >= 1 || _from.isEmpty || _from == _to) {
+      context.paintChild(child, offset);
+      return;
+    }
+    _measure();
+    final g = _glyphs;
+    if (g == null) {
+      context.paintChild(child, offset);
+      return;
+    }
+    final canvas = context.canvas;
+    final origin = offset + _origin;
+    final n = math.max(_from.length, _to.length);
+    const stagger = 0.07;
+    final total = 1 + stagger * (n - 1);
+    final dir = _up ? -1.0 : 1.0;
+    canvas
+      ..save()
+      ..clipRect(
+        Rect.fromLTRB(
+          origin.dx - 1000,
+          origin.dy,
+          origin.dx + 1000,
+          origin.dy + _height,
+        ),
+      );
+    // Columns are counted from the right, so place values line up.
+    for (var c = 0; c < n; c++) {
+      final oi = _from.length - 1 - c, ni = _to.length - 1 - c;
+      final was = oi >= 0 ? _from.codeUnitAt(oi) : 0x20;
+      final now = ni >= 0 ? _to.codeUnitAt(ni) : 0x20;
+      final x = origin.dx + ni * g.advance;
+      if (was == now) {
+        if (now != 0x20) g[now].paint(canvas, Offset(x, origin.dy));
+        continue;
+      }
+      final e = Motion.land.transform(
+        (v * total - c * stagger).clamp(0.0, 1.0),
+      );
+      if (was != 0x20 && e < 1) {
+        g[was].paint(canvas, Offset(x, origin.dy + dir * e * _height));
+      }
+      if (now != 0x20 && e > 0) {
+        g[now].paint(canvas, Offset(x, origin.dy - dir * (1 - e) * _height));
+      }
+    }
+    canvas.restore();
+  }
+}
