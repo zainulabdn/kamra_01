@@ -5,7 +5,7 @@ import 'package:kamra_01/store/catalog.dart';
 
 void main() {
   test('the camera costs the body plus the lens on it', () {
-    expect(cameraPrice(kKitLens), 189000, reason: 'the price on every card');
+    expect(cameraPrice(kKitLens), 1890, reason: 'the price on every card');
     for (var i = 0; i < kLenses.length; i++) {
       expect(cameraPrice(i), kBodyPrice + kLensPrices[i]);
     }
@@ -40,7 +40,7 @@ void main() {
     expect(grip.quantity, Bag.maxQuantity);
     bag.add(itemById('grip'));
     expect(grip.quantity, Bag.maxQuantity);
-    expect(bag.total, Bag.maxQuantity * 9800);
+    expect(bag.total, Bag.maxQuantity * itemById('grip').price);
   });
 
   test('every shop item has a price, specs or copy, and a unique id', () {

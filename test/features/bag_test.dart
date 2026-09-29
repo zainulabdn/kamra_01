@@ -38,11 +38,12 @@ void main() {
   }
 
   test('prices are written with thousands separators', () {
-    expect(formatPrice(189000), 'PKR 189,000');
-    expect(formatPrice(378000), 'PKR 378,000');
-    expect(formatPrice(1890000), 'PKR 1,890,000');
-    expect(formatPrice(999), 'PKR 999');
-    expect(formatPrice(0), 'PKR 0');
+    expect(formatPrice(1890), r'$1,890');
+    expect(formatPrice(37800), r'$37,800');
+    expect(formatPrice(189000), r'$189,000');
+    expect(formatPrice(1890000), r'$1,890,000');
+    expect(formatPrice(999), r'$999');
+    expect(formatPrice(0), r'$0');
   });
 
   testWidgets('Add to bag: the button becomes a tick, points fly to the bag, '
@@ -90,7 +91,7 @@ void main() {
     expect(find.text(Brand.notice), findsWidgets);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('bag-total'))).data,
-      'PKR 378,000',
+      r'$3,780',
     );
 
     await tester.tap(find.byKey(const ValueKey('bag-plus-0')));
@@ -98,7 +99,7 @@ void main() {
     expect(engine.bagCount.value, 3);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('bag-total'))).data,
-      'PKR 567,000',
+      r'$5,670',
     );
     for (var i = 0; i < 3; i++) {
       await tester.tap(find.byKey(const ValueKey('bag-minus-0')));
@@ -135,7 +136,9 @@ void main() {
     expect(engine.bagCount.value, 4);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('bag-total'))).data,
-      formatPrice(cameraPrice(kKitLens) + cameraPrice(2) + 2 * 6500),
+      formatPrice(
+        cameraPrice(kKitLens) + cameraPrice(2) + 2 * itemById('hood').price,
+      ),
     );
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('bag-qty-2'))).data,

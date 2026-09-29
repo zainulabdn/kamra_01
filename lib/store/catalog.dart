@@ -28,7 +28,7 @@ class Item {
   /// A few sentences for the item's page.
   final String copy;
 
-  /// In rupees. For the camera, the body with the 35 it comes with.
+  /// In US dollars. For the camera, the body with the 35 it comes with.
   final int price;
 
   /// Label and value pairs for the spec list.
@@ -40,8 +40,8 @@ class Item {
 
 /// The body alone, and each lens alone. The camera's price is the body
 /// plus the lens fitted to it.
-const int kBodyPrice = 149000;
-const List<int> kLensPrices = [52000, 40000, 64000];
+const int kBodyPrice = 1490;
+const List<int> kLensPrices = [520, 400, 640];
 
 /// The camera's price with lens [lens] fitted.
 int cameraPrice(int lens) => kBodyPrice + kLensPrices[lens];
@@ -52,7 +52,7 @@ const Item kCamera = Item(
   name: 'KAMRA 01',
   tagline: 'Compact camera',
   copy: 'A compact with one fixed lens and nothing you do not need.',
-  price: kBodyPrice + 40000,
+  price: kBodyPrice + 400,
   specs: [],
 );
 
@@ -92,7 +92,7 @@ const List<Item> kAccessories = [
     copy:
         'A short round hood in machined aluminium. It screws into the front '
         'ring and stops stray light before it reaches the first element.',
-    price: 6500,
+    price: 65,
     specs: [('DIAMETER', '52 MM'), ('DEPTH', '18 MM'), ('WEIGHT', '24 G')],
   ),
   Item(
@@ -103,7 +103,7 @@ const List<Item> kAccessories = [
     copy:
         'A flash the size of a matchbox with a head that tilts up for '
         'bounce. One button, one dial, one AA battery.',
-    price: 24000,
+    price: 240,
     specs: [('GUIDE NO.', '14'), ('TILT', '90°'), ('WEIGHT', '96 G')],
   ),
   Item(
@@ -114,7 +114,7 @@ const List<Item> kAccessories = [
     copy:
         'Slides into the hot shoe and gives your thumb something to hold, '
         'so the camera hangs safely from one hand.',
-    price: 9800,
+    price: 98,
     specs: [('MOUNT', 'HOT SHOE'), ('FINISH', 'BLACK'), ('WEIGHT', '14 G')],
   ),
   Item(
@@ -125,7 +125,7 @@ const List<Item> kAccessories = [
     copy:
         'Screws into the shutter button and raises it a few millimetres, '
         'so a gentle press is all it takes.',
-    price: 2400,
+    price: 24,
     specs: [('THREAD', 'CABLE'), ('HEIGHT', '6 MM'), ('WEIGHT', '3 G')],
   ),
 ];
@@ -135,10 +135,10 @@ final List<Item> kShopItems = [kCamera, ...kLensItems, ...kAccessories];
 
 Item itemById(String id) => kShopItems.firstWhere((i) => i.id == id);
 
-/// "PKR 189,000".
-String formatPrice(int rupees) {
-  final digits = rupees.toString();
-  final out = StringBuffer('PKR ');
+/// "$1,890".
+String formatPrice(int dollars) {
+  final digits = dollars.toString();
+  final out = StringBuffer(r'$');
   for (var i = 0; i < digits.length; i++) {
     if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
     out.write(digits[i]);

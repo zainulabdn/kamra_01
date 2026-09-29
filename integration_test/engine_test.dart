@@ -577,7 +577,7 @@ void main() {
     await run(tester, const Duration(milliseconds: 700));
     expect(find.byKey(const ValueKey('bag-sheet')), findsOneWidget);
     expect(find.text(Brand.notice), findsWidgets);
-    expect(find.text('PKR 189,000'), findsWidgets);
+    expect(find.text(r'$1,890'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('bag-plus-0')));
     await run(tester, const Duration(milliseconds: 100));
     expect(engine.bagCount.value, 2);
