@@ -298,9 +298,7 @@ class HomeScreenState extends State<HomeScreen>
                         ),
                         if (heroCards[i].kind == CardKind.product) ...[
                           const SizedBox(width: KSpace.m),
-                          const IgnorePointer(
-                            child: Text(kPrice, style: KType.mono),
-                          ),
+                          IgnorePointer(child: Text(kPrice, style: KType.mono)),
                         ],
                       ],
                     ),

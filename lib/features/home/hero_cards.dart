@@ -1,3 +1,6 @@
+import '../../engine/camera_model.dart';
+import '../../store/catalog.dart';
+
 /// What a Home card leads to.
 enum CardKind { product, shoot, shop, pipeline }
 
@@ -59,4 +62,4 @@ const List<HeroCard> heroCards = [
 
 /// The (invented) price shown on the product cards: the camera with the
 /// lens it comes with.
-const String kPrice = 'PKR 189,000';
+final String kPrice = formatPrice(cameraPrice(kKitLens));
