@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../engine/lcd.dart';
+import '../motion/reveal.dart';
 import 'lcd_text.dart';
 import 'scope.dart';
 import 'tokens.dart';
@@ -26,27 +27,29 @@ class KPill extends StatelessWidget {
       button: true,
       label: semanticsLabel ?? label,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: KSpace.l),
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            color: primary ? KColors.amber : null,
-            shape: StadiumBorder(
-              side: primary
-                  ? BorderSide.none
-                  : const BorderSide(color: KColors.hairline),
+      child: PressScale(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: KSpace.l),
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: primary ? KColors.amber : null,
+              shape: StadiumBorder(
+                side: primary
+                    ? BorderSide.none
+                    : const BorderSide(color: KColors.hairline),
+              ),
             ),
-          ),
-          child: Text(
-            label.toUpperCase(),
-            style: KType.label.copyWith(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: primary ? KColors.ink : KColors.paper,
+            child: Text(
+              label.toUpperCase(),
+              style: KType.label.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: primary ? KColors.ink : KColors.paper,
+              ),
             ),
           ),
         ),
@@ -71,29 +74,35 @@ class BagPill extends StatelessWidget {
       button: true,
       label: 'Bag',
       excludeSemantics: true,
-      child: GestureDetector(
-        key: const ValueKey('bag-pill'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        child: Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: KSpace.m),
-          decoration: const ShapeDecoration(
-            shape: StadiumBorder(side: BorderSide(color: KColors.hairline)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('BAG', style: KType.label.copyWith(color: KColors.paper)),
-              const SizedBox(width: KSpace.s),
-              LcdValue(
-                value: engine.bagCount,
-                format: _format,
-                cells: 2,
-                height: 13,
-                color: KColors.amber,
-              ),
-            ],
+      child: PressScale(
+        child: GestureDetector(
+          key: const ValueKey('bag-pill'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: KSpace.m),
+            decoration: const ShapeDecoration(
+              shape: StadiumBorder(side: BorderSide(color: KColors.hairline)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('BAG', style: KType.label.copyWith(color: KColors.paper)),
+                const SizedBox(width: KSpace.s),
+                // The count jumps when something lands in the bag.
+                PopOnRise(
+                  value: engine.bagCount,
+                  child: LcdValue(
+                    value: engine.bagCount,
+                    format: _format,
+                    cells: 2,
+                    height: 13,
+                    color: KColors.amber,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -112,14 +121,17 @@ class BackChevron extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Back',
-      child: GestureDetector(
-        key: const ValueKey('back'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        child: const SizedBox(
-          width: 48,
-          height: 48,
-          child: CustomPaint(painter: _ChevronPainter()),
+      child: PressScale(
+        depth: 0.12,
+        child: GestureDetector(
+          key: const ValueKey('back'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: const SizedBox(
+            width: 48,
+            height: 48,
+            child: CustomPaint(painter: _ChevronPainter()),
+          ),
         ),
       ),
     );
