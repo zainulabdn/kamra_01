@@ -18,6 +18,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app/tokens.dart';
@@ -1048,4 +1049,275 @@ class _PopOnRiseState extends State<PopOnRise>
   @override
   Widget build(BuildContext context) =>
       ScaleBy(delta: _delta, child: widget.child);
+}
+
+// ---------------------------------------------------------------------------
+// On sight
+
+/// Something that arrives the first time it is on screen: straight away if
+/// it already is, or as scrolling brings it into view. [delay] holds it back
+/// after that, so things can arrive one after another. With reduced motion
+/// it is simply there.
+abstract class OnSight extends StatefulWidget {
+  const OnSight({
+    super.key,
+    this.delay = Duration.zero,
+    required this.duration,
+  });
+
+  final Duration delay, duration;
+}
+
+abstract class OnSightState<T extends OnSight> extends State<T>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _clock = AnimationController(
+    vsync: this,
+    duration: widget.delay + widget.duration,
+  );
+
+  /// 0 until the delay has passed, then 0 to 1 over the duration.
+  late final Animation<double> progress = _clock.drive(
+    CurveTween(curve: Interval(_lead, 1)),
+  );
+
+  double get _lead {
+    final total = (widget.delay + widget.duration).inMicroseconds;
+    return total == 0 ? 0 : widget.delay.inMicroseconds / total;
+  }
+
+  ScrollPosition? _position;
+  double _screen = 0;
+  bool _seen = false, _looking = false;
+  int _frames = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _screen = MediaQuery.sizeOf(context).height;
+    if (_seen) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _arrive(animate: false);
+      return;
+    }
+    _watch(Scrollable.maybeOf(context)?.position);
+    _frames = 120;
+    _look();
+  }
+
+  @override
+  void dispose() {
+    _watch(null);
+    _clock.dispose();
+    super.dispose();
+  }
+
+  void _watch(ScrollPosition? position) {
+    if (identical(position, _position)) return;
+    _position?.removeListener(_look);
+    _position = position;
+    position?.addListener(_look);
+  }
+
+  // Looks once the frame has been laid out, when positions are real.
+  void _look() {
+    if (_looking || _seen) return;
+    _looking = true;
+    SchedulerBinding.instance.addPostFrameCallback(_check);
+  }
+
+  void _check(Duration _) {
+    _looking = false;
+    if (!mounted || _seen) return;
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      final top = box.localToGlobal(Offset.zero).dy;
+      if (top < _screen - 32 && top + box.size.height > 0) {
+        _arrive(animate: true);
+        return;
+      }
+    }
+    // Not on screen yet. Keep looking for a while, since a sheet or a page
+    // may still be sliding in; after that only scrolling can bring it.
+    if (_frames-- > 0) _look();
+  }
+
+  void _arrive({required bool animate}) {
+    _seen = true;
+    _watch(null);
+    if (animate) {
+      _clock.forward();
+    } else {
+      _clock.value = 1;
+    }
+  }
+}
+
+/// Text that rises line by line the first time it is on screen.
+class RevealText extends OnSight {
+  const RevealText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.textKey,
+    this.textAlign,
+    this.stagger = 0.16,
+    super.delay,
+    super.duration = Motion.line,
+  });
+
+  final String text;
+  final TextStyle style;
+  final Key? textKey;
+  final TextAlign? textAlign;
+  final double stagger;
+
+  @override
+  State<RevealText> createState() => _RevealTextState();
+}
+
+class _RevealTextState extends OnSightState<RevealText> {
+  @override
+  Widget build(BuildContext context) => LineReveal(
+    progress: progress,
+    stagger: widget.stagger,
+    child: Text(
+      widget.text,
+      key: widget.textKey,
+      style: widget.style,
+      textAlign: widget.textAlign,
+    ),
+  );
+}
+
+/// A monospaced label that types itself out the first time it is on screen.
+class DecodeText extends OnSight {
+  const DecodeText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.textKey,
+    super.delay,
+    super.duration = Motion.decode,
+  });
+
+  final String text;
+  final TextStyle style;
+  final Key? textKey;
+
+  @override
+  State<DecodeText> createState() => _DecodeTextState();
+}
+
+class _DecodeTextState extends OnSightState<DecodeText> {
+  @override
+  Widget build(BuildContext context) => Decode(
+    progress: progress,
+    child: Text(widget.text, key: widget.textKey, style: widget.style),
+  );
+}
+
+/// A block that rises and fades in the first time it is on screen. With
+/// [rule], a hairline is drawn along its bottom edge from the left as it
+/// arrives.
+class RevealOnSight extends OnSight {
+  const RevealOnSight({
+    super.key,
+    required this.child,
+    this.distance = 28,
+    this.grow = 0,
+    this.rule,
+    super.delay,
+    super.duration = Motion.block,
+  });
+
+  final Widget child;
+  final double distance, grow;
+  final Color? rule;
+
+  @override
+  State<RevealOnSight> createState() => _RevealOnSightState();
+}
+
+class _RevealOnSightState extends OnSightState<RevealOnSight> {
+  @override
+  Widget build(BuildContext context) {
+    final rule = widget.rule;
+    return Rise(
+      progress: progress,
+      distance: widget.distance,
+      grow: widget.grow,
+      child: rule == null
+          ? widget.child
+          : CustomPaint(
+              foregroundPainter: RulePainter(progress, rule),
+              child: widget.child,
+            ),
+    );
+  }
+}
+
+/// A whole number that counts up from zero the first time it is on screen.
+/// Screen readers get the final figure.
+class CountUpText extends OnSight {
+  const CountUpText(
+    this.value, {
+    super.key,
+    required this.style,
+    required this.format,
+    super.delay,
+    super.duration = const Duration(milliseconds: 1400),
+  });
+
+  final int value;
+  final TextStyle style;
+  final String Function(int value) format;
+
+  @override
+  State<CountUpText> createState() => _CountUpTextState();
+}
+
+class _CountUpTextState extends OnSightState<CountUpText> {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: widget.format(widget.value),
+    excludeSemantics: true,
+    child: AnimatedBuilder(
+      animation: progress,
+      builder: (context, _) {
+        // Ease out, so the last digits settle slowly.
+        final p = 1 - progress.value;
+        final eased = 1 - p * p * p;
+        return Text(
+          widget.format((widget.value * eased).round()),
+          style: widget.style,
+        );
+      },
+    ),
+  );
+}
+
+/// A hairline along the bottom edge, drawn from the left as [progress] goes
+/// from 0 to 1.
+class RulePainter extends CustomPainter {
+  RulePainter(this.progress, this.color)
+    : _paint = Paint()..color = color,
+      super(repaint: progress);
+
+  final ValueListenable<double> progress;
+  final Color color;
+  final Paint _paint;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final e = Motion.land.transform(progress.value.clamp(0.0, 1.0));
+    if (e <= 0) return;
+    canvas.drawRect(
+      Rect.fromLTWH(0, size.height - 1, size.width * e, 1),
+      _paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(RulePainter old) =>
+      old.progress != progress || old.color != color;
 }
