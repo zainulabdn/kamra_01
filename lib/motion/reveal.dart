@@ -15,6 +15,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kTouchSlop;
+import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -856,4 +858,194 @@ class RenderRise extends _RenderFollow {
       oldLayer: layer as OpacityLayer?,
     );
   }
+}
+
+// --- Scaling -----------------------------------------------------------------
+
+/// Scales its child about its centre to 1 + [delta], by painting only.
+class ScaleBy extends SingleChildRenderObjectWidget {
+  const ScaleBy({super.key, required this.delta, required Widget super.child});
+
+  final ValueListenable<double> delta;
+
+  @override
+  RenderScaleBy createRenderObject(BuildContext context) =>
+      RenderScaleBy(delta);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderScaleBy renderObject) {
+    renderObject.progress = delta;
+  }
+}
+
+class RenderScaleBy extends _RenderFollow {
+  RenderScaleBy(super.progress);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    final s = 1 + t;
+    if ((s - 1).abs() < 0.0005) {
+      layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    final c = size.center(Offset.zero);
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      Matrix4.diagonal3Values(s, s, 1)
+        ..setTranslationRaw(c.dx * (1 - s), c.dy * (1 - s), 0),
+      (context, offset) => context.paintChild(child, offset),
+      oldLayer: layer is TransformLayer ? layer as TransformLayer : null,
+    );
+  }
+}
+
+/// Sinks a little while a finger is on it and springs back when let go. It
+/// listens to raw pointers, so it never competes with the button inside.
+class PressScale extends StatefulWidget {
+  const PressScale({super.key, this.depth = 0.04, required this.child});
+
+  /// How far it sinks: 0.04 = to 96%.
+  final double depth;
+  final Widget child;
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _press = AnimationController.unbounded(
+    vsync: this,
+  );
+  late final Derived _delta = Derived(
+    _press,
+    () => -widget.depth * _press.value,
+  );
+  Offset? _down;
+  bool _still = false;
+
+  // Lightly damped, so it overshoots by a hair on the way back.
+  static const SpringDescription _spring = SpringDescription(
+    mass: 1,
+    stiffness: 600,
+    damping: 24,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _onDown(PointerDownEvent event) {
+    if (_still) return;
+    _down = event.position;
+    _press.animateTo(
+      1,
+      duration: const Duration(milliseconds: 90),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _onMove(PointerMoveEvent event) {
+    final down = _down;
+    // A drag that starts here is a scroll, not a press.
+    if (down != null && (event.position - down).distance > kTouchSlop) {
+      _release();
+    }
+  }
+
+  void _release([PointerEvent? _]) {
+    if (_down == null) return;
+    _down = null;
+    _press.animateWith(
+      SpringSimulation(_spring, _press.value, 0, _press.velocity),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _onDown,
+    onPointerMove: _onMove,
+    onPointerUp: _release,
+    onPointerCancel: _release,
+    child: ScaleBy(delta: _delta, child: widget.child),
+  );
+}
+
+/// Gives its child a quick pop whenever [value] goes up, like the bag count
+/// taking a new item.
+class PopOnRise extends StatefulWidget {
+  const PopOnRise({super.key, required this.value, required this.child});
+
+  final ValueListenable<double> value;
+  final Widget child;
+
+  @override
+  State<PopOnRise> createState() => _PopOnRiseState();
+}
+
+class _PopOnRiseState extends State<PopOnRise>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 560),
+    value: 1,
+  );
+  // Up to about 126% and back, settling without a wobble.
+  late final Derived _delta = Derived(_pop, () {
+    final v = _pop.value;
+    return 0.45 * math.sin(math.pi * v) * (1 - v);
+  });
+  late double _last = widget.value.value;
+  bool _still = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.value.addListener(_changed);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+  }
+
+  @override
+  void didUpdateWidget(PopOnRise old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) {
+      old.value.removeListener(_changed);
+      widget.value.addListener(_changed);
+      _last = widget.value.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.value.removeListener(_changed);
+    _pop.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    final v = widget.value.value;
+    if (v > _last && !_still) _pop.forward(from: 0);
+    _last = v;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ScaleBy(delta: _delta, child: widget.child);
 }
