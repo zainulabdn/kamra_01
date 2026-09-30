@@ -730,3 +730,130 @@ class _RenderRoll extends _RenderFollow {
     canvas.restore();
   }
 }
+
+// --- Blocks that rise ------------------------------------------------------
+
+/// A block that fades in as it rises a short way into place, and can grow
+/// from slightly smaller.
+class Rise extends SingleChildRenderObjectWidget {
+  const Rise({
+    super.key,
+    required this.progress,
+    this.distance = 28,
+    this.grow = 0,
+    required Widget super.child,
+  });
+
+  final ValueListenable<double> progress;
+  final double distance;
+
+  /// How much smaller it starts: 0.04 starts it at 96%.
+  final double grow;
+
+  @override
+  RenderRise createRenderObject(BuildContext context) =>
+      RenderRise(progress, distance, grow);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderRise renderObject) {
+    renderObject
+      ..progress = progress
+      ..distance = distance
+      ..grow = grow;
+  }
+}
+
+class RenderRise extends _RenderFollow {
+  RenderRise(super.progress, this._distance, this._grow) {
+    _fading = _isFading;
+  }
+
+  double _distance, _grow;
+
+  set distance(double value) {
+    if (value == _distance) return;
+    _distance = value;
+    markNeedsPaint();
+  }
+
+  set grow(double value) {
+    if (value == _grow) return;
+    _grow = value;
+    markNeedsPaint();
+  }
+
+  // While it is partly see-through it paints through an opacity layer, and
+  // says so, so that clips above it are applied to the layer too.
+  late bool _fading;
+
+  int get _alpha => (Curves.easeOut.transform(t.clamp(0.0, 1.0)) * 255).round();
+
+  bool get _isFading {
+    final a = _alpha;
+    return a > 0 && a < 255;
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => child != null && _fading;
+
+  @override
+  void changed() {
+    final fading = _isFading;
+    if (fading != _fading) {
+      _fading = fading;
+      markNeedsCompositingBitsUpdate();
+    }
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    changed();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    final v = t.clamp(0.0, 1.0);
+    if (child == null || v <= 0) {
+      layer = null;
+      return;
+    }
+    if (v >= 1) {
+      layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    final e = Motion.land.transform(v);
+    final s = 1 - _grow * (1 - e);
+    void place(PaintingContext context, Offset offset) {
+      if (s == 1) {
+        context.paintChild(child, offset);
+        return;
+      }
+      final c = size.center(Offset.zero);
+      context.pushTransform(
+        needsCompositing,
+        offset,
+        Matrix4.diagonal3Values(s, s, 1)
+          ..setTranslationRaw(c.dx * (1 - s), c.dy * (1 - s), 0),
+        (context, offset) => context.paintChild(child, offset),
+      );
+    }
+
+    final at = offset.translate(0, (1 - e) * _distance);
+    final alpha = _alpha;
+    if (alpha >= 255) {
+      layer = null;
+      place(context, at);
+      return;
+    }
+    layer = context.pushOpacity(
+      at,
+      alpha,
+      place,
+      oldLayer: layer as OpacityLayer?,
+    );
+  }
+}
