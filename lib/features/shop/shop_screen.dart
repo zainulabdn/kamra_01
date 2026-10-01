@@ -8,6 +8,7 @@ import '../../app/scope.dart';
 import '../../app/tokens.dart';
 import '../../engine/engine.dart';
 import '../../engine/math3d.dart';
+import '../../motion/reveal.dart';
 import '../../store/catalog.dart';
 import '../bag/bag_sheet.dart';
 import '../product/product_page.dart';
@@ -20,8 +21,7 @@ class ShopRoute extends PageRouteBuilder<void> {
         transitionDuration: const Duration(milliseconds: 420),
         reverseTransitionDuration: const Duration(milliseconds: 320),
         pageBuilder: (context, animation, secondary) => const ShopScreen(),
-        transitionsBuilder: (context, animation, secondary, child) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionsBuilder: riseTransition,
       );
 }
 
@@ -90,17 +90,23 @@ class _ShopScreenState extends State<ShopScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('LENSES & MORE', style: KType.label),
-                      const SizedBox(height: KSpace.s),
-                      const Text(
-                        'Three lenses,\none mount.',
-                        style: KType.headline,
+                      const DecodeText(
+                        'LENSES & MORE',
+                        style: KType.label,
+                        delay: Duration(milliseconds: 120),
                       ),
                       const SizedBox(height: KSpace.s),
-                      Text(
+                      const RevealText(
+                        'Three lenses,\none mount.',
+                        style: KType.headline,
+                        delay: Duration(milliseconds: 180),
+                      ),
+                      const SizedBox(height: KSpace.s),
+                      RevealText(
                         'Each one is turning in real time. Tap one to pick '
                         'it up.',
                         style: KType.body.copyWith(color: KColors.paperDim),
+                        delay: const Duration(milliseconds: 320),
                       ),
                     ],
                   ),
@@ -121,12 +127,21 @@ class _ShopScreenState extends State<ShopScreen>
                     childAspectRatio: 0.74,
                   ),
                   delegate: SliverChildBuilderDelegate(
-                    (context, i) => _Tile(
-                      item: kShopItems[i],
-                      index: i,
-                      engine: engine,
-                      time: _time,
-                      onTap: () => _open(kShopItems[i]),
+                    // The first rows cascade in after the heading; the rest
+                    // rise as they scroll into view, left then right.
+                    (context, i) => RevealOnSight(
+                      delay: Duration(
+                        milliseconds: i < 4 ? 380 + 90 * i : 90 * (i % 2),
+                      ),
+                      distance: 40,
+                      grow: 0.05,
+                      child: _Tile(
+                        item: kShopItems[i],
+                        index: i,
+                        engine: engine,
+                        time: _time,
+                        onTap: () => _open(kShopItems[i]),
+                      ),
                     ),
                     childCount: kShopItems.length,
                   ),
@@ -194,43 +209,46 @@ class _Tile extends StatelessWidget {
       button: true,
       label: '${item.name}, ${item.tagline}, $price',
       excludeSemantics: true,
-      child: GestureDetector(
-        key: ValueKey('shop-${item.id}'),
-        onTap: onTap,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: KColors.hairline),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(KSpace.m),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      size: Size.infinite,
-                      painter: _ItemPainter(engine, item, time, index),
+      child: PressScale(
+        depth: 0.03,
+        child: GestureDetector(
+          key: ValueKey('shop-${item.id}'),
+          onTap: onTap,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: KColors.hairline),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(KSpace.m),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: _ItemPainter(engine, item, time, index),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: KSpace.s),
-                Text(
-                  item.name,
-                  style: KType.headline.copyWith(fontSize: 21),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  item.tagline.toUpperCase(),
-                  style: KType.label.copyWith(fontSize: 9),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: KSpace.xs),
-                Text(price, style: KType.mono.copyWith(fontSize: 12)),
-              ],
+                  const SizedBox(height: KSpace.s),
+                  Text(
+                    item.name,
+                    style: KType.headline.copyWith(fontSize: 21),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    item.tagline.toUpperCase(),
+                    style: KType.label.copyWith(fontSize: 9),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: KSpace.xs),
+                  Text(price, style: KType.mono.copyWith(fontSize: 12)),
+                ],
+              ),
             ),
           ),
         ),
