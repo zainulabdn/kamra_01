@@ -6,6 +6,7 @@ import 'package:kamra_01/features/home/hero_cards.dart';
 import 'package:kamra_01/features/home/home_screen.dart';
 import 'package:kamra_01/features/product/product_page.dart';
 import 'package:kamra_01/main.dart';
+import 'package:kamra_01/motion/reveal.dart';
 
 import '../helpers.dart';
 
@@ -98,6 +99,43 @@ void main() {
     debugOnRebuildDirtyWidget = null;
     expect(rebuilt, isEmpty, reason: 'widgets rebuilt while paging');
     expect(home.buildCount, 1);
+  });
+
+  RenderLineReveal headline(WidgetTester tester, int card) =>
+      tester.renderObject(
+        find.ancestor(
+          of: find.text(heroCards[card].headline),
+          matching: find.byType(LineReveal),
+        ),
+      );
+
+  testWidgets('the card text arrives when Home appears, then follows the '
+      'pager both ways', (tester) async {
+    final home = await pumpHome(tester);
+    expect(headline(tester, 0).t, lessThan(0.5), reason: 'still arriving');
+    await settle(tester, 1500);
+    expect(headline(tester, 0).t, 1);
+    expect(headline(tester, 1).t, 0, reason: 'a page away, not there yet');
+
+    // Part of the way to the next card: the first headline sinks with the
+    // finger, exactly as far as the pager has gone.
+    final width = tester.getSize(find.byType(HomeScreen)).width;
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(HomeScreen.pagerKey)),
+    );
+    await gesture.moveBy(Offset(-width * 0.3, 0));
+    await tester.pump();
+    final p = home.page.value;
+    expect(p, inExclusiveRange(0.1, 0.4));
+    expect(headline(tester, 0).t, closeTo(span(1 - p, 0.45, 0.95), 1e-9));
+    expect(headline(tester, 0).t, inExclusiveRange(0, 1));
+    // And back: it rises again.
+    await gesture.moveBy(Offset(width * 0.3, 0));
+    await tester.pump();
+    expect(headline(tester, 0).t, greaterThan(0.95));
+    await gesture.up();
+    await settle(tester);
+    expect(headline(tester, 0).t, 1);
   });
 
   testWidgets('Explore opens the product page and hands the camera over', (
