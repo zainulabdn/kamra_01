@@ -11,6 +11,7 @@ import '../../engine/engine.dart';
 import '../../engine/math3d.dart';
 import '../../motion/haptics.dart';
 import '../../motion/inertia.dart';
+import '../../motion/reveal.dart';
 import '../../store/catalog.dart';
 import '../bag/bag_sheet.dart';
 import '../product/product_page.dart';
@@ -22,8 +23,7 @@ class ItemRoute extends PageRouteBuilder<void> {
         transitionDuration: const Duration(milliseconds: 380),
         reverseTransitionDuration: const Duration(milliseconds: 300),
         pageBuilder: (context, animation, secondary) => ItemPage(item: item),
-        transitionsBuilder: (context, animation, secondary, child) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionsBuilder: riseTransition,
       );
 
   final Item item;
@@ -159,70 +159,90 @@ class ItemPageState extends State<ItemPage>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      DecodeText(
                         item.kind == ItemKind.lens ? 'LENS' : 'ACCESSORY',
                         style: KType.label,
+                        delay: const Duration(milliseconds: 160),
                       ),
                       const SizedBox(height: KSpace.s),
-                      Text(item.name, style: KType.headline),
+                      RevealText(
+                        item.name,
+                        style: KType.headline,
+                        delay: const Duration(milliseconds: 220),
+                      ),
                       const SizedBox(height: KSpace.xs),
-                      Text(item.tagline.toUpperCase(), style: KType.label),
-                      const SizedBox(height: KSpace.m),
-                      Text(
-                        formatPrice(item.price),
-                        key: const ValueKey('item-price'),
-                        style: KType.mono.copyWith(fontSize: 18),
+                      DecodeText(
+                        item.tagline.toUpperCase(),
+                        style: KType.label,
+                        delay: const Duration(milliseconds: 340),
                       ),
                       const SizedBox(height: KSpace.m),
-                      Text(
+                      DecodeText(
+                        formatPrice(item.price),
+                        textKey: const ValueKey('item-price'),
+                        style: KType.mono.copyWith(fontSize: 18),
+                        delay: const Duration(milliseconds: 420),
+                      ),
+                      const SizedBox(height: KSpace.m),
+                      RevealText(
                         item.copy,
                         style: KType.body.copyWith(color: KColors.paperDim),
+                        delay: const Duration(milliseconds: 480),
+                        duration: const Duration(milliseconds: 900),
+                        stagger: 0.12,
                       ),
                       const SizedBox(height: KSpace.l),
-                      for (final (label, value) in item.specs)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: KSpace.s,
-                          ),
-                          decoration: const BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(color: KColors.hairline),
+                      // Each row slides up as its rule is drawn across.
+                      for (var i = 0; i < item.specs.length; i++)
+                        RevealOnSight(
+                          delay: Duration(milliseconds: 560 + 70 * i),
+                          distance: 14,
+                          rule: KColors.hairline,
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              top: KSpace.s,
+                              bottom: KSpace.s + KSpace.hairline,
                             ),
-                          ),
-                          child: Row(
-                            children: [
-                              Text(label, style: KType.label),
-                              const Spacer(),
-                              Text(value, style: KType.mono),
-                            ],
+                            child: Row(
+                              children: [
+                                Text(item.specs[i].$1, style: KType.label),
+                                const Spacer(),
+                                Text(item.specs[i].$2, style: KType.mono),
+                              ],
+                            ),
                           ),
                         ),
                       const SizedBox(height: KSpace.l),
-                      Row(
-                        children: [
-                          KPill(
-                            key: const ValueKey('item-add'),
-                            label: _added ? 'Added' : 'Add to bag',
-                            onPressed: _add,
-                          ),
-                          if (item.kind == ItemKind.lens) ...[
-                            const SizedBox(width: KSpace.s),
+                      RevealOnSight(
+                        delay: const Duration(milliseconds: 760),
+                        distance: 20,
+                        child: Row(
+                          children: [
                             KPill(
-                              key: const ValueKey('item-fit'),
-                              label: 'Fit to camera',
-                              primary: false,
-                              onPressed: _fit,
+                              key: const ValueKey('item-add'),
+                              label: _added ? 'Added' : 'Add to bag',
+                              onPressed: _add,
                             ),
+                            if (item.kind == ItemKind.lens) ...[
+                              const SizedBox(width: KSpace.s),
+                              KPill(
+                                key: const ValueKey('item-fit'),
+                                label: 'Fit to camera',
+                                primary: false,
+                                onPressed: _fit,
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                       const SizedBox(height: KSpace.l),
-                      Text(
+                      RevealText(
                         Brand.notice,
                         style: KType.body.copyWith(
                           fontSize: 14,
                           color: KColors.paperDim,
                         ),
+                        delay: const Duration(milliseconds: 840),
                       ),
                     ],
                   ),
