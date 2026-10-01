@@ -4,6 +4,7 @@ import '../../app/lcd_text.dart';
 import '../../app/pills.dart';
 import '../../app/scope.dart';
 import '../../app/tokens.dart';
+import '../../motion/reveal.dart';
 import '../../store/catalog.dart';
 import '../../store/roll.dart';
 import '../bag/bag_sheet.dart';
@@ -64,7 +65,9 @@ final List<_Entry> _entries = [
 ];
 
 /// Every section, large, with a line about each. The rows arrive one after
-/// another; with reduced motion they are simply there.
+/// another: each title rises through its slot, its line types itself out
+/// and the rule under it is drawn across. Closing plays it backwards. With
+/// reduced motion they are simply there.
 class MenuScreen extends StatelessWidget {
   const MenuScreen({super.key, required this.animation});
 
@@ -94,7 +97,12 @@ class MenuScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: KSpace.l),
-            const Text('INDEX', style: KType.label),
+            Decode(
+              progress: still
+                  ? kAlwaysCompleteAnimation
+                  : animation.drive(CurveTween(curve: const Interval(0, 0.6))),
+              child: const Text('INDEX', style: KType.label),
+            ),
             const SizedBox(height: KSpace.s),
             Expanded(
               child: ListView(
@@ -106,12 +114,12 @@ class MenuScreen extends StatelessWidget {
                       entry: _entries[i],
                       reveal: still
                           ? kAlwaysCompleteAnimation
-                          : CurvedAnimation(
-                              parent: animation,
-                              curve: Interval(
-                                0.15 + i * 0.1,
-                                (0.55 + i * 0.1).clamp(0, 1),
-                                curve: Curves.easeOutCubic,
+                          : animation.drive(
+                              CurveTween(
+                                curve: Interval(
+                                  0.12 + i * 0.1,
+                                  (0.62 + i * 0.1).clamp(0, 1),
+                                ),
                               ),
                             ),
                     ),
@@ -138,59 +146,70 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: reveal,
-      builder: (context, child) => Opacity(
-        opacity: reveal.value,
-        child: Transform.translate(
-          offset: Offset(0, (1 - reveal.value) * 24),
-          child: child,
-        ),
-      ),
+    // The line under the title types in a beat after the title rises.
+    final detail = Derived(reveal, () => span(reveal.value, 0.25, 1));
+    return Rise(
+      progress: reveal,
+      distance: 18,
       child: Semantics(
         button: true,
         label: '${entry.title}. ${entry.detail(context).toLowerCase()}',
         excludeSemantics: true,
-        child: GestureDetector(
-          key: ValueKey('menu-${entry.key}'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            final navigator = Navigator.of(context);
-            navigator
-              ..pop()
-              ..push(entry.open());
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: KSpace.m),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: KColors.hairline)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: LcdText(
-                    '0${index + 1}',
-                    height: 13,
-                    color: KColors.amber,
-                  ),
+        child: PressScale(
+          depth: 0.02,
+          child: GestureDetector(
+            key: ValueKey('menu-${entry.key}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              final navigator = Navigator.of(context);
+              navigator
+                ..pop()
+                ..push(entry.open());
+            },
+            child: CustomPaint(
+              foregroundPainter: RulePainter(reveal, KColors.hairline),
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  top: KSpace.m,
+                  bottom: KSpace.m + KSpace.hairline,
                 ),
-                const SizedBox(width: KSpace.m),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entry.title,
-                        style: KType.headline.copyWith(fontSize: 38),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: LcdText(
+                        '0${index + 1}',
+                        height: 13,
+                        color: KColors.amber,
                       ),
-                      const SizedBox(height: 2),
-                      Text(entry.detail(context), style: KType.label),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: KSpace.m),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          LineReveal(
+                            progress: reveal,
+                            child: Text(
+                              entry.title,
+                              style: KType.headline.copyWith(fontSize: 38),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Decode(
+                            progress: detail,
+                            child: Text(
+                              entry.detail(context),
+                              style: KType.label,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -252,23 +271,25 @@ class MenuPill extends StatelessWidget {
       button: true,
       label: 'Menu',
       excludeSemantics: true,
-      child: GestureDetector(
-        key: const ValueKey('menu-pill'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => Navigator.of(context).push(MenuRoute()),
-        child: Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: KSpace.m),
-          decoration: const ShapeDecoration(
-            shape: StadiumBorder(side: BorderSide(color: KColors.hairline)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CustomPaint(size: Size(14, 10), painter: _LinesPainter()),
-              const SizedBox(width: KSpace.s),
-              Text('MENU', style: KType.label.copyWith(color: KColors.paper)),
-            ],
+      child: PressScale(
+        child: GestureDetector(
+          key: const ValueKey('menu-pill'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(context).push(MenuRoute()),
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: KSpace.m),
+            decoration: const ShapeDecoration(
+              shape: StadiumBorder(side: BorderSide(color: KColors.hairline)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CustomPaint(size: Size(14, 10), painter: _LinesPainter()),
+                const SizedBox(width: KSpace.s),
+                Text('MENU', style: KType.label.copyWith(color: KColors.paper)),
+              ],
+            ),
           ),
         ),
       ),
