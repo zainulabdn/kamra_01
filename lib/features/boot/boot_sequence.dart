@@ -3,10 +3,13 @@ import 'dart:ui';
 import '../../engine/camera_model.dart';
 import '../../engine/engine.dart';
 import '../../engine/math3d.dart';
+import '../../engine/scene_view.dart';
 import '../scene_layout.dart';
+import 'splash.dart';
 
-/// The opening: scattered points fly in and form the wordmark, hold, burst,
-/// re-form as the camera, and the solid camera fades in over them.
+/// The opening: it starts on the splash (the wordmark in LCD lettering),
+/// scattered points fly in and land on its segments, hold, burst, re-form
+/// as the camera, and the solid camera fades in over them.
 ///
 /// Plain Dart with no widgets, so a test or a tool can step it frame by
 /// frame. [advance] moves the springs, [paint] draws the current state.
@@ -88,7 +91,14 @@ class BootSequence {
   /// How solid the mesh is right now, 0..1.
   double get meshOpacity => _smooth((time - fadeAt) / (duration - fadeAt));
 
-  final Placement _at = Placement();
+  /// How strongly the splash's lit segments show: they hand over to the
+  /// points as the points land on them.
+  double get splashLit => 1 - _smooth((time - 0.45) / 0.5);
+
+  /// The splash's faint unlit segments go when the points burst.
+  double get splashOpacity => 1 - _smooth((time - burstAt) / 0.35);
+
+  final Placement _word = Placement(), _home = Placement(), _at = Placement();
 
   /// Draws the current state, with the camera exactly where Home's first
   /// card will draw it (see SceneLayout.home for the two measurements).
@@ -102,8 +112,27 @@ class BootSequence {
     double insetTop = 0,
     double bottomReserve = 0,
   }) {
-    SceneLayout.home(size, insetTop, bottomReserve, 0, 0, _at);
-    final cx = _at.cx, cy = _at.cy, scale = _at.scale;
+    SceneLayout.home(size, insetTop, bottomReserve, 0, 0, _home);
+    // Until the burst the points spell the wordmark where the splash shows
+    // it: in the middle of the screen, the same width on every phone. They
+    // move to the camera's place on Home while they fly apart.
+    _word
+      ..cx = size.width / 2
+      ..cy = size.height / 2
+      ..scale = size.width * heroFill / Kamra01.width;
+    _at.lerp(_word, _home, _smooth((time - burstAt) / 0.6));
+    final splash = splashOpacity;
+    if (splash > 0) {
+      final rect = SplashMark.rectOn(size);
+      SplashMark.paint(
+        canvas,
+        rect.topLeft,
+        rect.width,
+        lit: splashLit,
+        opacity: splash,
+      );
+    }
+    final cx = _home.cx, cy = _home.cy, scale = _home.scale;
     final mesh = meshOpacity;
     if (mesh > 0) {
       final fading = mesh < 1;
@@ -126,13 +155,15 @@ class BootSequence {
     if (mesh < 1) {
       engine.cloud
         ..project(
-          cx: cx,
-          cy: cy,
-          scale: scale,
+          cx: _at.cx,
+          cy: _at.cy,
+          scale: _at.scale,
           // Points take on the lighting of the surface as the camera forms.
           lightMix: _smooth((time - burstAt - 0.1) / 0.5),
         )
-        ..draw(canvas, opacity: 1 - mesh);
+        // They fade in over the first moments rather than popping up over
+        // the splash.
+        ..draw(canvas, opacity: (1 - mesh) * _smooth(time / 0.3));
     }
   }
 }
