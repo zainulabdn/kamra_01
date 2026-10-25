@@ -8,8 +8,14 @@ import 'package:kamra_01/engine/mesh.dart';
 import 'mesh_checks.dart';
 
 void main() {
-  final model = buildKamra01();
+  // Every lens in the line-up has to obey the same rules: they share the
+  // keyer, so its guarantees only hold if each lens is built the same way.
+  for (final lens in kLenses) {
+    group('with the ${lens.label}', () => _checks(buildKamra01(lens: lens)));
+  }
+}
 
+void _checks(Model model) {
   /// Part names in draw order for an eye at the given model-space position.
   List<String> orderFor(double ex, double ey, double ez, {double explode = 0}) {
     final n = model.parts.length;

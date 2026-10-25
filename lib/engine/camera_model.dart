@@ -38,12 +38,59 @@ abstract final class Kamra01 {
   static const List<double> viewfinderAnchor = [45, 31, 17.5];
 }
 
+/// A lens for KAMRA 01. The three share the mount, the rings' diameters and
+/// the glass; they differ in how long they are, which is what sets the
+/// focal length.
+class LensSpec {
+  const LensSpec({
+    required this.focal,
+    required this.fNumber,
+    required this.stretch,
+  });
+
+  /// Focal length in millimetres and the widest aperture.
+  final int focal;
+  final double fNumber;
+
+  /// Length relative to the 35.
+  final double stretch;
+
+  /// "35 F/1.4".
+  String get label {
+    final f = fNumber == fNumber.roundToDouble()
+        ? fNumber.toStringAsFixed(1)
+        : '$fNumber';
+    return '$focal F/$f';
+  }
+
+  /// Where a point [z35] millimetres along the 35 sits on this lens. The
+  /// mount stays where it is; the rest stretches or shrinks.
+  double z(double z35) => Kamra01.frontZ + (z35 - Kamra01.frontZ) * stretch;
+
+  /// The front of the lens (the 35 ends at 48.5 mm).
+  double get frontZ => z(48.5);
+}
+
+/// The lens line-up, shortest first. The 35 is the one the camera comes
+/// with.
+const List<LensSpec> kLenses = [
+  LensSpec(focal: 28, fNumber: 2, stretch: 0.86),
+  LensSpec(focal: 35, fNumber: 1.4, stretch: 1),
+  LensSpec(focal: 90, fNumber: 2.4, stretch: 1.9),
+];
+const int kKitLens = 1;
+
 const int _black = 0xFF19191C;
 const int _silver = 0xFFA6A6AB;
 const int _amber = 0xFFFFB000;
 
-Model buildKamra01() {
+Model buildKamra01({LensSpec? lens}) {
+  lens ??= kLenses[kKitLens];
   const lx = Kamra01.lensX, ly = Kamra01.lensY;
+  final z = lens.z;
+  // A shorter lens has flatter glass, so each piece still fits wholly inside
+  // its ring.
+  final sag = lens.stretch < 1 ? lens.stretch : 1.0;
   Mesh onAxis(Mesh m) => m.translated(lx, ly, 0);
   final parts = <Part>[];
 
@@ -188,10 +235,12 @@ Model buildKamra01() {
       rIn: rIn,
       rOut: rOut,
       rOutFront: rOutFront,
-      z0: z0,
-      z1: z1,
+      z0: z(z0),
+      z1: z(z1),
       chamfer: chamfer,
-      knurl: knurl,
+      knurl: knurl == null
+          ? null
+          : (from: z(knurl.from), to: z(knurl.to), teeth: knurl.teeth),
     );
     lensPart(
       '$name inner',
@@ -220,20 +269,23 @@ Model buildKamra01() {
     required double sagBack,
     required double explode,
   }) {
+    // Glass keeps its thickness (thin rims keep the draw order exact);
+    // only its place along the axis follows the lens's length.
+    final centre = z((zBack + zFront) / 2), half = (zFront - zBack) / 2;
     lensPart(
       name,
       lensElement(
         radius: radius,
-        zFront: zFront,
-        zBack: zBack,
-        sagFront: sagFront,
-        sagBack: sagBack,
+        zFront: centre + half,
+        zBack: centre - half,
+        sagFront: sagFront * sag,
+        sagBack: sagBack * sag,
       ),
       Role.content,
       color: _amber,
       surface: Surface.glass,
       explode: explode,
-      anchorZ: (zBack + zFront) / 2,
+      anchorZ: centre,
     );
   }
 
@@ -304,7 +356,7 @@ Model buildKamra01() {
   );
   lensPart(
     'iris',
-    iris(outer: 18, aperture: 6.5, z: 33.5),
+    iris(outer: 18, aperture: 6.5, z: z(33.5)),
     Role.content,
     color: 0xFF4A4A52,
     surface: Surface.satin,
