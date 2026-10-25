@@ -197,8 +197,10 @@ class _Checker {
   }
 }
 
+final _Checker _checkerFor35 = _Checker(buildKamra01());
+
 void main() {
-  final checker = _Checker(buildKamra01());
+  final checker = _checkerFor35;
 
   /// Runs a sweep and fails with a readable list of what overlapped what.
   void sweep(
@@ -206,7 +208,9 @@ void main() {
     Iterable<double> pitches,
     Iterable<double> explodes, {
     int allowedPerPose = 0,
+    _Checker? using,
   }) {
+    final checker = using ?? _checkerFor35;
     final failures = <String>[];
     var poses = 0;
     for (final explode in explodes) {
@@ -275,6 +279,42 @@ void main() {
       allowedPerPose: 30,
     );
   });
+
+  // A lens swap slides the lens straight out along its axis while turning
+  // it. The lens is round, so the turn cannot change what hides what; the
+  // slide can, and is checked here at every stage of its travel.
+  test('a lens sliding off for a swap stays exact', () {
+    final r = checker.renderer
+      ..axisX = Kamra01.lensX
+      ..axisY = Kamra01.lensY;
+    try {
+      for (final shift in [3.0, 12.0, 30.0, 70.0]) {
+        r
+          ..lensShift = shift
+          ..lensTwist = shift * 0.07;
+        sweep(range(0, 350, 10), [-20, 0, 14, 25], [0]);
+      }
+    } finally {
+      r
+        ..lensShift = 0
+        ..lensTwist = 0;
+    }
+  });
+
+  // The other two lenses share the keyer, so the same sweeps must hold.
+  for (final lens in [kLenses.first, kLenses.last]) {
+    test('the ${lens.label}: assembled and opened up, within 60 degrees of '
+        'the lens axis, is exact', () {
+      final c = _Checker(buildKamra01(lens: lens));
+      sweep(range(0, 357, 6), range(-25, 25, 10), [0], using: c);
+      sweep(
+        const <double>[-60, -30, 0, 30, 60, 120, 150, 180, 210, 240],
+        [-20, 0, 14, 25],
+        range(0.05, 1, 0.05),
+        using: c,
+      );
+    });
+  }
 
   // The two places the app actually shows the lens opened up. These go
   // through the same code the screens use, at phone proportions.
