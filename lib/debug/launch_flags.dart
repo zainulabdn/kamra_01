@@ -36,3 +36,26 @@ const bool kShowSpecs = bool.fromEnvironment('KAMRA_SPECS');
 /// `--dart-define=KAMRA_BAG=2` puts that many cameras in the bag and opens
 /// the bag sheet on Home.
 const int kOpenBag = int.fromEnvironment('KAMRA_BAG');
+
+/// `--dart-define=KAMRA_FINISH=1` starts with that finish (0-2).
+const int kStartFinish = int.fromEnvironment('KAMRA_FINISH');
+
+/// `--dart-define=KAMRA_LENS=2` starts with that lens fitted (0-2; 1 is the
+/// 35 the camera comes with).
+const int kStartLens = int.fromEnvironment('KAMRA_LENS', defaultValue: 1);
+
+/// `--dart-define=KAMRA_VIEW=2` opens the product page in that view
+/// (0 solid, 1 X-ray, 2 wireframe).
+const int kStartView = int.fromEnvironment('KAMRA_VIEW');
+
+/// `--dart-define=KAMRA_CONFIG=true` scrolls the product page to the finish
+/// and lens choices on arrival.
+const bool kShowConfig = bool.fromEnvironment('KAMRA_CONFIG');
+
+/// `--dart-define=KAMRA_OPEN=shoot` opens a screen over Home on arrival:
+/// shoot, roll, how, shop, menu, or `item:` and an item id (item:lens-90).
+const String kOpenScreen = String.fromEnvironment('KAMRA_OPEN');
+
+/// `--dart-define=KAMRA_SHOTS=6` puts that many frames on the roll, taken
+/// with a spread of settings.
+const int kStartShots = int.fromEnvironment('KAMRA_SHOTS');
