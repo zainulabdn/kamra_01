@@ -14,7 +14,7 @@ void main() {
   List<String> orderFor(double ex, double ey, double ez, {double explode = 0}) {
     final n = model.parts.length;
     final k1 = Float64List(n), k2 = Float64List(n);
-    model.keyer(model, ex, ey, ez, explode, k1, k2);
+    model.keyer(model, ex, ey, ez, explode, 0, k1, k2);
     final order = List<int>.generate(n, (i) => i)
       ..sort((a, b) {
         final c = k1[a].compareTo(k1[b]);

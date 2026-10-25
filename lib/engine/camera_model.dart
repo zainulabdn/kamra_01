@@ -164,6 +164,9 @@ Model buildKamra01() {
         slabMin: lensMin,
         slabMax: lensMax,
         sortTriangles: sortTriangles,
+        // The throat and the sensor belong to the body; everything else on
+        // the axis comes off with the lens.
+        detachable: name != 'throat' && name != 'sensor',
       ),
     );
   }
@@ -573,6 +576,7 @@ void _kamraKeys(
   double eyeY,
   double eyeZ,
   double explode,
+  double shift,
   Float64List k1,
   Float64List k2,
 ) {
@@ -609,8 +613,9 @@ void _kamraKeys(
       k2[i] = (beyondStackPlane ? p.stack : -p.stack).toDouble();
       continue;
     }
-    final z0 = p.minZ + p.explode * explode;
-    final z1 = p.maxZ + p.explode * explode;
+    final travel = p.explode * explode + (p.detachable ? shift : 0);
+    final z0 = p.minZ + travel;
+    final z1 = p.maxZ + travel;
     final d0 = (z0 - eyeZ).abs(), d1 = (z1 - eyeZ).abs();
     final near = eyeZ < z0 ? d0 : (eyeZ > z1 ? d1 : 0.0);
     switch (p.role) {
@@ -621,7 +626,7 @@ void _kamraKeys(
         // left it. Seen nearly side-on that is too early (the ring wall
         // still hides the part that is inside), so there the test moves to
         // the far end of the glass: inside until all of it has left.
-        final a = p.anchorZ + p.explode * explode;
+        final a = p.anchorZ + travel;
         final axial = (a - eyeZ).abs();
         final dx = eyeX - Kamra01.lensX, dy = eyeY - Kamra01.lensY;
         final offAxis = math.atan2(math.sqrt(dx * dx + dy * dy), axial);

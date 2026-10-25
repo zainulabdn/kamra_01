@@ -17,17 +17,23 @@ class SceneRenderer {
   SceneRenderer(this.model)
     : visible = Uint8List(model.parts.length)
         ..fillRange(0, model.parts.length, 1),
+      baseColor = Float32List(model.parts.length * 3),
       _screen = Float32List(model.vertexCount * 2),
       _viewZ = Float32List(model.vertexCount),
       _colors = Int32List(model.vertexCount),
       _indices = Uint16List(model.indices.length),
       _k1 = Float64List(model.parts.length),
       _k2 = Float64List(model.parts.length),
-      _order = Int32List(model.parts.length) {
+      _order = Int32List(model.parts.length),
+      _rank = Int32List(model.parts.length) {
     var longest = 0;
     for (var i = 0; i < model.parts.length; i++) {
       _order[i] = i;
       final p = model.parts[i];
+      baseColor
+        ..[i * 3] = p.r
+        ..[i * 3 + 1] = p.g
+        ..[i * 3 + 2] = p.b;
       if (p.sortTriangles) {
         final count = p.iCount ~/ 3;
         final order = Int32List(count);
@@ -54,6 +60,25 @@ class SceneRenderer {
   late final Float32List gain = Float32List(model.parts.length)
     ..fillRange(0, model.parts.length, 1);
 
+  /// Colour of each part before lighting, as r, g, b from 0 to 1. It starts
+  /// as the model's own colours; a finish changes it.
+  final Float32List baseColor;
+
+  /// 1 = lit as usual, 0 = every part flat in its base colour, with no
+  /// light at all. Values between blend the two.
+  double lighting = 1;
+
+  /// 0 = usual colours, 1 = every part coloured by its place in the draw
+  /// order, from blue (drawn first) through paper to amber (drawn last).
+  double orderTint = 0;
+
+  /// The detachable parts (the lens) slide this far out along the lens
+  /// axis, in millimetres, and turn this far about it, in radians, which is
+  /// how a lens is unscrewed and another screwed on. The axis passes
+  /// through ([axisX], [axisY]).
+  double lensShift = 0, lensTwist = 0;
+  double axisX = 0, axisY = 0;
+
   /// Triangles submitted by the last [update] (after back-face culling).
   int visibleTriangles = 0;
 
@@ -62,7 +87,7 @@ class SceneRenderer {
   final Int32List _colors;
   final Uint16List _indices;
   final Float64List _k1, _k2;
-  final Int32List _order;
+  final Int32List _order, _rank;
   final List<Int32List?> _triOrder = [];
   late final Float32List _triDepth;
   final Paint _paint = Paint();
@@ -83,10 +108,21 @@ class SceneRenderer {
   /// View-space depth per vertex from the last [update] (larger = nearer).
   Float32List get viewDepths => _viewZ;
 
+  /// Vertex colours (0xAARRGGBB) from the last [update], for tests.
+  Int32List get debugColors => _colors;
+
   /// The triangles submitted by the last [update], in draw order. Only the
   /// first [submittedIndexCount] entries are meaningful.
   Uint16List get submittedIndices => _indices;
   int get submittedIndexCount => _indexCount;
+
+  /// Sets the base colour of part [index] from a 0xAARRGGBB value.
+  void setColor(int index, int argb) {
+    baseColor
+      ..[index * 3] = ((argb >> 16) & 0xFF) / 255
+      ..[index * 3 + 1] = ((argb >> 8) & 0xFF) / 255
+      ..[index * 3 + 2] = (argb & 0xFF) / 255;
+  }
 
   /// Transforms, lights and orders the scene. Allocates nothing.
   ///
@@ -113,19 +149,65 @@ class SceneRenderer {
       ..scale = scale
       ..distance = distance
       ..setPose(yaw, pitch, roll);
+    final parts = model.parts;
+    final n = parts.length;
+
+    // Order the parts first: the colours can depend on it. The order array
+    // persists between frames, so this insertion sort usually finds
+    // everything already in place.
+    final k1 = _k1, k2 = _k2, order = _order;
+    model.keyer(
+      model,
+      pr.eyeX + pivotX,
+      pr.eyeY + pivotY,
+      pr.eyeZ + pivotZ,
+      explode,
+      lensShift,
+      k1,
+      k2,
+    );
+    for (var i = 1; i < n; i++) {
+      final p = order[i];
+      final a = k1[p], b = k2[p];
+      var j = i - 1;
+      while (j >= 0) {
+        final q = order[j];
+        if (k1[q] < a || (k1[q] == a && k2[q] <= b)) break;
+        order[j + 1] = q;
+        j--;
+      }
+      order[j + 1] = p;
+    }
+    var shown = 0;
+    for (var oi = 0; oi < n; oi++) {
+      final pi = order[oi];
+      if (visible[pi] != 0) _rank[pi] = shown++;
+    }
+
     final m00 = pr.m00, m01 = pr.m01, m02 = pr.m02;
     final m10 = pr.m10, m11 = pr.m11, m12 = pr.m12;
     final m20 = pr.m20, m21 = pr.m21, m22 = pr.m22;
     final pos = model.positions, nor = model.normals, aux = model.aux;
     final screen = _screen, viewZ = _viewZ, colors = _colors;
-    final parts = model.parts;
-    final n = parts.length;
+    final light = lighting, tint = orderTint;
+    final twistCos = math.cos(lensTwist), twistSin = math.sin(lensTwist);
+    final twisting = lensTwist != 0;
 
     for (var pi = 0; pi < n; pi++) {
       if (visible[pi] == 0) continue;
       final part = parts[pi];
-      final tz = part.explode * explode - pivotZ;
-      final br = part.r, bg = part.g, bb = part.b;
+      final detached = part.detachable;
+      final tz = part.explode * explode - pivotZ + (detached ? lensShift : 0);
+      final twist = detached && twisting;
+      var br = baseColor[pi * 3],
+          bg = baseColor[pi * 3 + 1],
+          bb = baseColor[pi * 3 + 2];
+      if (tint > 0) {
+        _orderColor(shown < 2 ? 0 : _rank[pi] / (shown - 1));
+        br += (_tr - br) * tint;
+        bg += (_tg - bg) * tint;
+        bb += (_tb - bb) * tint;
+      }
       final glass = part.surface == Surface.glass;
       final satin = part.surface == Surface.satin;
       final ambient = satin ? 0.26 : 0.34;
@@ -136,7 +218,17 @@ class SceneRenderer {
       final end = part.vStart + part.vCount;
       for (var v = part.vStart; v < end; v++) {
         final i3 = v * 3;
-        final x = pos[i3] - pivotX, y = pos[i3 + 1] - pivotY;
+        var x = pos[i3] - pivotX, y = pos[i3 + 1] - pivotY;
+        var ox = nor[i3], oy = nor[i3 + 1];
+        if (twist) {
+          // Turn about the lens axis, normals too.
+          final ax = pos[i3] - axisX, ay = pos[i3 + 1] - axisY;
+          x = axisX + ax * twistCos - ay * twistSin - pivotX;
+          y = axisY + ax * twistSin + ay * twistCos - pivotY;
+          final nx0 = ox;
+          ox = nx0 * twistCos - oy * twistSin;
+          oy = nx0 * twistSin + oy * twistCos;
+        }
         final z = pos[i3 + 2] + tz;
         final vx = m00 * x + m01 * y + m02 * z;
         final vy = m10 * x + m11 * y + m12 * z;
@@ -146,7 +238,7 @@ class SceneRenderer {
         screen[v * 2 + 1] = cy - vy * w * scale;
         viewZ[v] = vz;
 
-        final ox = nor[i3], oy = nor[i3 + 1], oz = nor[i3 + 2];
+        final oz = nor[i3 + 2];
         final nx = m00 * ox + m01 * oy + m02 * oz;
         final ny = m10 * ox + m11 * oy + m12 * oz;
         final nz = m20 * ox + m21 * oy + m22 * oz;
@@ -176,10 +268,11 @@ class SceneRenderer {
         if (glass) {
           spec *= spec;
           spec *= spec; // ^32
+          spec *= light;
           final fresnel = 1 - (ndv < 0 ? -ndv : ndv);
           var edge = aux[v] * aux[v];
           edge *= edge; // amber only close to the rim
-          final lit = 0.35 + 0.65 * ndl;
+          final lit = 1 + (0.35 + 0.65 * ndl - 1) * light;
           // Almost clear and cool in the middle, amber and denser at the rim.
           r = (0.62 * (1 - edge) + br * edge) * lit + spec;
           g = (0.78 * (1 - edge) + bg * edge) * lit + spec;
@@ -192,10 +285,10 @@ class SceneRenderer {
             spec *= spec;
             spec *= spec; // ^32
           }
-          final lin = ambient + diffuse * (ndl + 0.3 * ndf);
+          final lin = 1 + (ambient + diffuse * (ndl + 0.3 * ndf) - 1) * light;
           final t = 1 - (ndv > 0 ? ndv : 0);
-          final rim = rimGain * t * t * t * (0.55 + 0.45 * ny);
-          final hi = gloss * spec;
+          final rim = rimGain * t * t * t * (0.55 + 0.45 * ny) * light;
+          final hi = gloss * spec * light;
           r = (br * lin + hi + rim * 0.94) * dim;
           g = (bg * lin + hi + rim * 0.92) * dim;
           b = (bb * lin + hi + rim * 0.88) * dim;
@@ -203,35 +296,10 @@ class SceneRenderer {
         }
         colors[v] =
             ((a * 255).toInt() << 24) |
-            ((r >= 1 ? 255 : (r * 255).toInt()) << 16) |
-            ((g >= 1 ? 255 : (g * 255).toInt()) << 8) |
-            (b >= 1 ? 255 : (b * 255).toInt());
+            ((r >= 1 ? 255 : (r <= 0 ? 0 : (r * 255).toInt())) << 16) |
+            ((g >= 1 ? 255 : (g <= 0 ? 0 : (g * 255).toInt())) << 8) |
+            (b >= 1 ? 255 : (b <= 0 ? 0 : (b * 255).toInt()));
       }
-    }
-
-    // Order the parts. The order array persists between frames, so this
-    // insertion sort usually finds everything already in place.
-    final k1 = _k1, k2 = _k2, order = _order;
-    model.keyer(
-      model,
-      pr.eyeX + pivotX,
-      pr.eyeY + pivotY,
-      pr.eyeZ + pivotZ,
-      explode,
-      k1,
-      k2,
-    );
-    for (var i = 1; i < n; i++) {
-      final p = order[i];
-      final a = k1[p], b = k2[p];
-      var j = i - 1;
-      while (j >= 0) {
-        final q = order[j];
-        if (k1[q] < a || (k1[q] == a && k2[q] <= b)) break;
-        order[j + 1] = q;
-        j--;
-      }
-      order[j + 1] = p;
     }
 
     // Emit the triangles that face the eye, part by part.
@@ -295,6 +363,26 @@ class SceneRenderer {
     }
     _indexCount = o;
     visibleTriangles = o ~/ 3;
+  }
+
+  double _tr = 0, _tg = 0, _tb = 0;
+
+  /// Blue, paper, amber: the draw-order ramp, [t] from 0 (first) to 1.
+  void _orderColor(double t) {
+    const r0 = 0.12, g0 = 0.30, b0 = 0.62; // blue
+    const r1 = 0.94, g1 = 0.92, b1 = 0.88; // paper
+    const r2 = 1.00, g2 = 0.69, b2 = 0.00; // amber
+    if (t < 0.5) {
+      final u = t * 2;
+      _tr = r0 + (r1 - r0) * u;
+      _tg = g0 + (g1 - g0) * u;
+      _tb = b0 + (b1 - b0) * u;
+    } else {
+      final u = t * 2 - 1;
+      _tr = r1 + (r2 - r1) * u;
+      _tg = g1 + (g2 - g1) * u;
+      _tb = b1 + (b2 - b1) * u;
+    }
   }
 
   /// Submits the last [update] to [canvas]. The Vertices object is the one

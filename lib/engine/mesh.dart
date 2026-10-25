@@ -230,6 +230,7 @@ class Part {
     this.density = 1,
     double? anchorZ,
     this.sortTriangles = false,
+    this.detachable = false,
   }) : r = ((color >> 16) & 0xFF) / 255,
        g = ((color >> 8) & 0xFF) / 255,
        b = (color & 0xFF) / 255 {
@@ -277,6 +278,10 @@ class Part {
   /// Depth-sort this part's triangles every frame (non-convex parts only).
   final bool sortTriangles;
 
+  /// Part of the removable lens: it travels with `lensShift` and turns with
+  /// `lensTwist` when a lens is swapped (see SceneRenderer).
+  final bool detachable;
+
   /// Extent along the lens axis at rest.
   late final double minZ, maxZ;
 
@@ -291,12 +296,15 @@ class Part {
 }
 
 /// Writes two sort keys per part; parts are drawn in ascending (k1, k2).
+/// [shift] is how far the detachable parts (the lens) have travelled along
+/// the lens axis, on top of [explode].
 typedef PartKeyer = void Function(
   Model model,
   double eyeX,
   double eyeY,
   double eyeZ,
   double explode,
+  double shift,
   Float64List k1,
   Float64List k2,
 );
