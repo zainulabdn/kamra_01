@@ -7,11 +7,14 @@ import '../../debug/launch_flags.dart';
 import '../../engine/engine.dart';
 import '../../motion/haptics.dart';
 import '../../motion/sliver_scrub.dart';
+import '../../store/catalog.dart';
 import '../bag/bag_sheet.dart';
 import '../focus_field/focus_field_section.dart';
 import '../home/home_layout.dart';
 import '../scene_layout.dart';
 import 'buy_bar.dart';
+import 'configurator.dart';
+import 'lens_swap.dart';
 import 'exploded_section.dart';
 import 'exploded_view.dart';
 import 'product_hero.dart';
@@ -21,10 +24,18 @@ import 'specs_section.dart';
 /// Opens the product page. The page animates itself: its background and
 /// text fade in while the camera glides from its place on the Home card.
 class ProductRoute extends PageRoute<void> {
-  ProductRoute({required this.card});
+  ProductRoute({required this.card, this.fromHome = true, this.fitLens});
 
   /// Home card the page was opened from (0 camera, 1 lens, 2 X-ray).
   final int card;
+
+  /// False when opened from anywhere but a Home card: there is no card for
+  /// the camera to glide from, so it fades in.
+  final bool fromHome;
+
+  /// A lens to swap onto the camera as soon as the page has arrived (from
+  /// a lens's "Fit to camera").
+  final int? fitLens;
 
   @override
   Color? get barrierColor => null;
@@ -43,7 +54,12 @@ class ProductRoute extends PageRoute<void> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => ProductPage(card: card, transition: animation);
+  ) => ProductPage(
+    card: card,
+    transition: animation,
+    fromHome: fromHome,
+    fitLens: fitLens,
+  );
 }
 
 /// The product page: one scroll view over a single 3D scene.
@@ -51,10 +67,18 @@ class ProductRoute extends PageRoute<void> {
 /// 1. 360 hero   2. exploded lens (scroll-scrubbed)   3. focus playground
 /// 4. specs      and a bar pinned to the bottom with the price and the bag.
 class ProductPage extends StatefulWidget {
-  const ProductPage({super.key, required this.card, required this.transition});
+  const ProductPage({
+    super.key,
+    required this.card,
+    required this.transition,
+    this.fromHome = true,
+    this.fitLens,
+  });
 
   final int card;
   final Animation<double> transition;
+  final bool fromHome;
+  final int? fitLens;
 
   /// Key of the repaint boundary around the 3D scene (used by tests).
   static const Key sceneKey = ValueKey('product-scene');
@@ -106,6 +130,13 @@ class ProductPageState extends State<ProductPage>
     vsync: this,
     duration: const Duration(milliseconds: 1500),
   );
+  // Finishes blend from one to the next.
+  late final AnimationController _finish = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+  )..addListener(_paintFinish);
+  int _finishFrom = 0, _finishTo = 0;
+  late final LensSwap _swap = LensSwap(_engine, this);
   late KamraEngine _engine;
   ExplodedView? _exploded;
   bool _jumped = false, _reduceMotion = false, _specCheck = false;
@@ -121,6 +152,9 @@ class ProductPageState extends State<ProductPage>
 
   @visibleForTesting
   AnimationController get specCount => _specCount;
+
+  @visibleForTesting
+  LensSwap get swap => _swap;
 
   @override
   void initState() {
@@ -139,9 +173,17 @@ class ProductPageState extends State<ProductPage>
     // With reduced motion the camera fades in rather than gliding, and the
     // figures are simply there.
     if (widget.transition.status != AnimationStatus.reverse) {
-      _scene.glide = widget.card != 1 && !_reduceMotion;
+      _scene.glide = widget.fromHome && widget.card != 1 && !_reduceMotion;
     }
     if (_reduceMotion) _specCount.value = 1;
+    if (kShowConfig && !_jumped) {
+      _jumped = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scroll.jumpTo(
+          SceneLayout.productHeroHeight(MediaQuery.sizeOf(context)) - 140,
+        ),
+      );
+    }
     if ((kScrubTo >= 0 || kFocusPreset.isNotEmpty || kShowSpecs) && !_jumped) {
       // Screenshot helpers: go straight to a point in the exploded scrub,
       // or to the focus playground just after it.
@@ -167,6 +209,8 @@ class ProductPageState extends State<ProductPage>
     _add.dispose();
     _flight.dispose();
     _specCount.dispose();
+    _finish.dispose();
+    _swap.dispose();
     super.dispose();
   }
 
@@ -176,7 +220,9 @@ class ProductPageState extends State<ProductPage>
       // card it came from and is still at the top of the page.
       final xray = _engine.xray.value;
       final sameLook =
-          (widget.card == 0 && xray < 0.5) || (widget.card == 2 && xray > 0.5);
+          widget.fromHome &&
+          ((widget.card == 0 && xray < 0.5) ||
+              (widget.card == 2 && xray > 0.5));
       final atTop = !_scroll.hasClients || _scroll.offset < 40;
       _scene.glide = sameLook && atTop && !_reduceMotion;
       if (_scene.glide) {
@@ -187,6 +233,9 @@ class ProductPageState extends State<ProductPage>
       }
     } else if (status == AnimationStatus.dismissed) {
       _engine.heroOwner.value = KamraEngine.homeOwnsHero;
+    } else if (status == AnimationStatus.completed && widget.fitLens != null) {
+      // Arrived from a lens's page: put that lens on, with the full swap.
+      _setLens(widget.fitLens!);
     }
   }
 
@@ -206,11 +255,41 @@ class ProductPageState extends State<ProductPage>
     });
   }
 
+  void _paintFinish() => _engine.paintFinish(
+    _finishFrom,
+    _finishTo,
+    Curves.easeInOut.transform(_finish.value),
+  );
+
+  void _setFinish(int index) {
+    if (index == _engine.finish.value) return;
+    Haptics.toggle();
+    // A change mid-blend starts from where the last one was heading.
+    if (_finish.isAnimating) _engine.paintFinish(_finishTo, _finishTo, 1);
+    _finishFrom = _engine.finish.value;
+    _finishTo = index;
+    _engine.finish.value = index;
+    if (_reduceMotion) {
+      _engine.paintFinish(index, index, 1);
+    } else {
+      _finish.forward(from: 0);
+    }
+  }
+
+  void _setLens(int index) {
+    if (_swap.running || index == _engine.lens.value) return;
+    _swap.start(index, animate: !_reduceMotion);
+  }
+
   void _addToBag() {
     if (_add.isAnimating) return;
     Haptics.confirm();
-    void land() =>
-        _engine.bagCount.value = (_engine.bagCount.value + 1).clamp(0, 99);
+    // The camera goes in as configured: its finish and its lens.
+    void land() => _engine.bag.add(
+      kCamera,
+      finish: _engine.finish.value,
+      lens: _engine.lens.value,
+    );
     _add.forward(from: 0);
     if (_reduceMotion) {
       land();
@@ -303,6 +382,11 @@ class ProductPageState extends State<ProductPage>
                               style: KType.body.copyWith(
                                 color: KColors.paperDim,
                               ),
+                            ),
+                            const SizedBox(height: KSpace.l),
+                            Configurator(
+                              onFinish: _setFinish,
+                              onLens: _setLens,
                             ),
                             SizedBox(height: barSpace + KSpace.xl),
                           ],
