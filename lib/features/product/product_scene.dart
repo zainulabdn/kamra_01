@@ -43,6 +43,7 @@ class ProductScenePainter extends CustomPainter {
          repaint: Listenable.merge([
            engine.hero,
            engine.xray,
+           engine.wire,
            scroll,
            transition,
          ]),
@@ -66,6 +67,29 @@ class ProductScenePainter extends CustomPainter {
   static final List<Color> _alphas = [
     for (var i = 0; i <= 32; i++)
       Color.fromARGB((255 * i / 32).round(), 255, 255, 255),
+  ];
+
+  // Wireframe lines: paper for most edges, amber for the amber parts.
+  final Paint _paperLine = Paint()
+    ..strokeWidth = 0.7
+    ..isAntiAlias = false;
+  final Paint _amberLine = Paint()
+    ..strokeWidth = 0.9
+    ..isAntiAlias = false;
+  final Paint _glassLine = Paint()
+    ..strokeWidth = 0.6
+    ..isAntiAlias = false;
+  static final List<Color> _glassLevels = [
+    for (var i = 0; i <= 32; i++)
+      Color.fromARGB((70 * i / 32).round(), 0xA8, 0xD4, 0xEC),
+  ];
+  static final List<Color> _paperLevels = [
+    for (var i = 0; i <= 32; i++)
+      Color.fromARGB((150 * i / 32).round(), 0xEF, 0xEA, 0xE0),
+  ];
+  static final List<Color> _amberLevels = [
+    for (var i = 0; i <= 32; i++)
+      Color.fromARGB((235 * i / 32).round(), 0xFF, 0xB0, 0x00),
   ];
 
   @override
@@ -98,14 +122,10 @@ class ProductScenePainter extends CustomPainter {
     if (_at.cy < -size.height * 0.4 || fade <= 0) return;
 
     final hero = engine.hero;
-    final xray = engine.xray.value;
-    final solid = (1 - xray) * fade;
-    if (solid > 0) {
-      final layered = solid < 1;
-      if (layered) {
-        canvas.saveLayer(null, _layer..color = _alphas[(solid * 32).round()]);
-      }
-      engine.renderer
+    final xray = engine.xray.value, wire = engine.wire.value;
+    final solid = (1 - xray) * (1 - wire) * fade;
+    if (solid > 0 || wire > 0) {
+      final renderer = engine.renderer
         ..update(
           yaw: hero.yaw,
           pitch: hero.pitch,
@@ -114,9 +134,28 @@ class ProductScenePainter extends CustomPainter {
           cy: _at.cy,
           scale: _at.scale,
           pivotZ: Kamra01.pivotRest,
-        )
-        ..draw(canvas);
-      if (layered) canvas.restore();
+        );
+      if (solid > 0) {
+        final layered = solid < 1;
+        if (layered) {
+          canvas.saveLayer(null, _layer..color = _alphas[(solid * 32).round()]);
+        }
+        renderer.draw(canvas);
+        if (layered) canvas.restore();
+      }
+      if (wire > 0) {
+        // The same projected vertices, as lines: every edge of a face that
+        // looks at you.
+        final level = (wire * fade * 32).round();
+        engine.variant.wire
+          ..update(renderer)
+          ..draw(
+            canvas,
+            _paperLine..color = _paperLevels[level],
+            _amberLine..color = _amberLevels[level],
+            _glassLine..color = _glassLevels[level],
+          );
+      }
     }
     if (xray > 0) {
       engine.cloud
