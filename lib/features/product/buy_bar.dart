@@ -4,8 +4,10 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import '../../app/scope.dart';
 import '../../app/tokens.dart';
-import '../bag/bag_sheet.dart';
+import '../../engine/camera_model.dart';
+import '../../store/catalog.dart';
 
 /// The bar pinned to the bottom of the product page: the price, and a
 /// button that turns into a tick when the camera goes in the bag.
@@ -33,19 +35,32 @@ class BuyBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(Brand.product, style: KType.label),
-              const SizedBox(height: 2),
-              Text(
-                formatPrice(kUnitPrice),
-                style: KType.mono.copyWith(fontSize: 16),
+          // The price follows the lens fitted to the camera.
+          Expanded(
+            child: ValueListenableBuilder<int>(
+              valueListenable: KamraScope.of(context).lens,
+              builder: (context, lens, _) => Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${Brand.product} · ${kLenses[lens].focal}MM',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: KType.label,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    formatPrice(cameraPrice(lens)),
+                    key: const ValueKey('buy-price'),
+                    maxLines: 1,
+                    style: KType.mono.copyWith(fontSize: 16),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: KSpace.s),
           Semantics(
             button: true,
             label: 'Add to bag',
