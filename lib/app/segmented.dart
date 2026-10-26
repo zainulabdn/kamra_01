@@ -3,50 +3,65 @@ import 'package:flutter/material.dart';
 
 import 'tokens.dart';
 
-/// A two-way switch, e.g. SOLID / X-RAY. The highlight slides with [value]
-/// (0 = left, 1 = right) by repainting only.
+/// A switch between a few views, e.g. SOLID / X-RAY / WIRE. The highlight
+/// slides with [value] (0 = first option, 1 = second, ...) by repainting
+/// only, so it can follow an animation between two options.
 class SegmentedToggle extends StatelessWidget {
   const SegmentedToggle({
     super.key,
-    required this.left,
-    required this.right,
+    required this.labels,
     required this.value,
     required this.onChanged,
-    required this.semanticsLabel,
+    this.width = 64,
   });
 
-  final String left, right, semanticsLabel;
+  final List<String> labels;
   final ValueListenable<double> value;
 
-  /// Called with true when the right side is chosen.
-  final ValueChanged<bool> onChanged;
+  /// Called with the index of the option tapped.
+  final ValueChanged<int> onChanged;
+
+  /// Width of one option.
+  final double width;
 
   @override
   Widget build(BuildContext context) {
-    Widget side(String text, bool isRight) => Expanded(
-      child: GestureDetector(
-        key: ValueKey('toggle-${text.toLowerCase()}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => onChanged(isRight),
-        child: Center(
-          child: Text(
-            text,
-            style: KType.label.copyWith(color: KColors.paper, fontSize: 10),
-          ),
-        ),
-      ),
-    );
-    return Semantics(
-      label: semanticsLabel,
-      toggled: value.value > 0.5,
-      onTap: () => onChanged(value.value < 0.5),
-      excludeSemantics: true,
-      child: SizedBox(
-        width: 156,
-        height: 40,
-        child: CustomPaint(
-          painter: _TogglePainter(value),
-          child: Row(children: [side(left, false), side(right, true)]),
+    return SizedBox(
+      width: width * labels.length,
+      height: 40,
+      child: CustomPaint(
+        painter: _TogglePainter(value, labels.length),
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Expanded(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: value,
+                  builder: (context, v, child) => Semantics(
+                    button: true,
+                    selected: v.round() == i,
+                    label: '${labels[i]} view',
+                    excludeSemantics: true,
+                    onTap: () => onChanged(i),
+                    child: child,
+                  ),
+                  child: GestureDetector(
+                    key: ValueKey('toggle-${labels[i].toLowerCase()}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(i),
+                    child: Center(
+                      child: Text(
+                        labels[i],
+                        style: KType.label.copyWith(
+                          color: KColors.paper,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -54,9 +69,10 @@ class SegmentedToggle extends StatelessWidget {
 }
 
 class _TogglePainter extends CustomPainter {
-  _TogglePainter(this.value) : super(repaint: value);
+  _TogglePainter(this.value, this.count) : super(repaint: value);
 
   final ValueListenable<double> value;
+  final int count;
   final Paint _border = Paint()
     ..color = KColors.hairline
     ..style = PaintingStyle.stroke;
@@ -67,8 +83,8 @@ class _TogglePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final r = Radius.circular(size.height / 2);
     canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, r), _border);
-    final w = size.width / 2;
-    final x = value.value.clamp(0.0, 1.0) * w;
+    final w = size.width / count;
+    final x = value.value.clamp(0.0, count - 1.0) * w;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(x + 3, 3, w - 6, size.height - 6),
@@ -76,7 +92,7 @@ class _TogglePainter extends CustomPainter {
       ),
       _thumb,
     );
-    // A small amber tick under the chosen side.
+    // A small amber tick under the chosen option.
     canvas.drawRect(
       Rect.fromLTWH(x + w / 2 - 6, size.height - 7, 12, 1.5),
       _mark,
@@ -84,5 +100,6 @@ class _TogglePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TogglePainter oldDelegate) => oldDelegate.value != value;
+  bool shouldRepaint(_TogglePainter oldDelegate) =>
+      oldDelegate.value != value || oldDelegate.count != count;
 }

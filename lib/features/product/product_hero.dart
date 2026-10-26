@@ -37,6 +37,14 @@ class ProductHeroState extends State<ProductHero>
     vsync: this,
     duration: const Duration(milliseconds: 450),
   );
+  late final AnimationController _wire = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+
+  /// Where the SOLID / X-RAY / WIRE highlight is: 0, 1 or 2, sliding
+  /// between them while a change animates.
+  final ValueNotifier<double> _mode = ValueNotifier(0);
   late final AnimationController _label = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 180),
@@ -71,20 +79,29 @@ class ProductHeroState extends State<ProductHero>
       ..pitch = engine.hero.pitch;
     _xray
       ..value = engine.xray.value
-      ..addListener(_onXray);
-    _dots.value = 1 - engine.xray.value;
+      ..addListener(_onMode);
+    _wire
+      ..value = engine.wire.value
+      ..addListener(_onMode);
+    engine.swapping.addListener(_onMode);
+    _onMode();
     _setAngle();
     _restAngle.value = _angle.value.round();
     if (kOpenHotspot >= 0) {
       _open.value = kOpenHotspot;
       _label.value = 1;
     }
+    if (kStartView == 1) _xray.value = 1;
+    if (kStartView == 2) _wire.value = 1;
   }
 
   @override
   void dispose() {
+    _engine?.swapping.removeListener(_onMode);
     _ticker.dispose();
     _xray.dispose();
+    _wire.dispose();
+    _mode.dispose();
     _label.dispose();
     _open.dispose();
     _angle.dispose();
@@ -124,21 +141,31 @@ class ProductHeroState extends State<ProductHero>
     }
   }
 
-  void _onXray() {
+  void _onMode() {
     final x = Curves.easeInOut.transform(_xray.value);
-    _engine!.xray.value = x;
-    _dots.value = 1 - x;
+    final w = Curves.easeInOut.transform(_wire.value);
+    _engine!
+      ..xray.value = x
+      ..wire.value = w;
+    _mode.value = x + 2 * w;
+    // Hotspots belong to the solid camera at rest: not to the points, the
+    // lines, or a lens on its way off.
+    _dots.value = _engine!.swapping.value ? 0 : 1 - (x > w ? x : w);
   }
 
-  void _setXray(bool on) {
-    if (on == _xray.value > 0.5 && !_xray.isAnimating) return;
-    Haptics.toggle();
-    if (on) {
-      _open.value = -1;
-      _xray.forward();
-    } else {
-      _xray.reverse();
+  /// 0 = solid, 1 = X-ray (points), 2 = wireframe.
+  void _setMode(int mode) {
+    final target = mode.toDouble();
+    if ((_mode.value - target).abs() < 0.01 &&
+        !_xray.isAnimating &&
+        !_wire.isAnimating) {
+      return;
     }
+    if (_engine!.swapping.value) return;
+    Haptics.toggle();
+    if (mode != 0) _open.value = -1;
+    mode == 1 ? _xray.forward() : _xray.reverse();
+    mode == 2 ? _wire.forward() : _wire.reverse();
   }
 
   void _toggleHotspot(int i) {
@@ -191,14 +218,24 @@ class ProductHeroState extends State<ProductHero>
               key: ProductHero.spinKey,
               behavior: HitTestBehavior.opaque,
               onHorizontalDragStart: (_) {
+                // While a lens is being swapped the camera is not yours.
+                if (engine.swapping.value) return;
+                // Pick up wherever something else (a lens swap) left it.
+                if (!_ticker.isActive) {
+                  _spin
+                    ..yaw = engine.hero.yaw
+                    ..pitch = engine.hero.pitch;
+                }
                 _spinning = true;
                 _spin.begin();
               },
               onHorizontalDragUpdate: (d) {
+                if (!_spinning) return;
                 _spin.drag(d.primaryDelta! * radiansPerPixel, 0);
                 _apply();
               },
               onHorizontalDragEnd: (d) {
+                if (!_spinning) return;
                 _spinning = false;
                 // With reduced motion it does not coast: it stops where the
                 // finger left it and settles into the nearest detent.
@@ -210,6 +247,7 @@ class ProductHeroState extends State<ProductHero>
                 _run();
               },
               onHorizontalDragCancel: () {
+                if (!_spinning) return;
                 _spinning = false;
                 _spin.release(0);
                 _run();
@@ -224,6 +262,7 @@ class ProductHeroState extends State<ProductHero>
             open: _open,
             reveal: _label,
             visibility: _dots,
+            lens: engine.lens,
           ),
           children: [
             for (var i = 0; i < hotspots.length; i++) ...[
@@ -260,16 +299,14 @@ class ProductHeroState extends State<ProductHero>
             ),
           ),
         ),
-        // Solid / X-ray.
+        // Solid / X-ray / wireframe.
         Positioned(
           right: KSpace.l,
           bottom: KSpace.m,
           child: SegmentedToggle(
-            left: 'SOLID',
-            right: 'X-RAY',
-            value: engine.xray,
-            semanticsLabel: 'X-ray view',
-            onChanged: _setXray,
+            labels: const ['SOLID', 'X-RAY', 'WIRE'],
+            value: _mode,
+            onChanged: _setMode,
           ),
         ),
       ],

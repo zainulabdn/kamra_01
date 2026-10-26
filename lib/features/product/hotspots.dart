@@ -15,9 +15,13 @@ class Hotspot {
     required this.anchor,
     required this.normal,
     this.bias = 0,
+    this.onLens = false,
   });
 
   final String name, label;
+
+  /// On the lens: it moves along the axis with the lens's length.
+  final bool onLens;
 
   /// Position on the model, in millimetres.
   final List<double> anchor;
@@ -39,10 +43,11 @@ const List<Hotspot> hotspots = [
   ),
   Hotspot(
     name: 'Aperture ring',
-    label: 'APERTURE RING · F/1.4 TO F/16',
+    label: 'APERTURE RING · NINE BLADES',
     anchor: Kamra01.apertureAnchor,
     normal: [0, 0.6, 0.8],
     bias: 0.1,
+    onLens: true,
   ),
   Hotspot(
     name: 'Viewfinder',
@@ -63,12 +68,16 @@ class HotspotFlowDelegate extends FlowDelegate {
     required this.open,
     required this.reveal,
     required this.visibility,
+    required this.lens,
   }) : _transforms = [
          for (var i = 0; i < hotspots.length * 2; i++) Matrix4.identity(),
        ],
-       super(repaint: Listenable.merge([pose, open, reveal, visibility]));
+       super(repaint: Listenable.merge([pose, open, reveal, visibility, lens]));
 
   final ScenePose pose;
+
+  /// The lens on the camera (an index into kLenses).
+  final ValueListenable<int> lens;
 
   /// Index of the hotspot whose label is showing, or -1.
   final ValueListenable<int> open;
@@ -97,13 +106,8 @@ class HotspotFlowDelegate extends FlowDelegate {
       ..scale = _at.scale
       ..setPose(pose.yaw, pose.pitch);
     final h = hotspots[i];
-    pr.project(
-      h.anchor[0],
-      h.anchor[1],
-      h.anchor[2] - Kamra01.pivotRest,
-      out,
-      0,
-    );
+    final z = h.onLens ? kLenses[lens.value].z(h.anchor[2]) : h.anchor[2];
+    pr.project(h.anchor[0], h.anchor[1], z - Kamra01.pivotRest, out, 0);
     return pr.m20 * h.normal[0] +
         pr.m21 * h.normal[1] +
         pr.m22 * h.normal[2] +
