@@ -3,13 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kamra_01/app/tokens.dart';
+import 'package:kamra_01/engine/camera_model.dart';
 import 'package:kamra_01/engine/engine.dart';
-import 'package:kamra_01/features/bag/bag_sheet.dart';
 import 'package:kamra_01/features/product/buy_bar.dart';
 import 'package:kamra_01/features/product/product_page.dart';
 import 'package:kamra_01/features/product/specs_section.dart';
 import 'package:kamra_01/main.dart';
 import 'package:kamra_01/motion/haptics.dart';
+import 'package:kamra_01/store/catalog.dart';
 
 import '../helpers.dart';
 
@@ -54,7 +55,7 @@ void main() {
     // The bar is pinned to the bottom, above the home indicator.
     final screen = tester.getRect(find.byType(ProductPage));
     expect(tester.getRect(find.byType(BuyBar)).bottom, screen.bottom);
-    expect(find.text(formatPrice(kUnitPrice)), findsWidgets);
+    expect(find.text(formatPrice(cameraPrice(kKitLens))), findsWidgets);
 
     await tester.tap(button);
     await tester.pump();
@@ -80,7 +81,9 @@ void main() {
     tester,
   ) async {
     await openProduct(tester);
-    engine.bagCount.value = 2;
+    engine.bag
+      ..add(kCamera, finish: 0, lens: kKitLens)
+      ..add(kCamera, finish: 0, lens: kKitLens);
     await tester.tap(find.byKey(const ValueKey('bag-pill')));
     await settle(tester, 500);
     expect(find.byKey(const ValueKey('bag-sheet')), findsOneWidget);
@@ -90,7 +93,7 @@ void main() {
       'PKR 378,000',
     );
 
-    await tester.tap(find.byKey(const ValueKey('bag-plus')));
+    await tester.tap(find.byKey(const ValueKey('bag-plus-0')));
     await tester.pump();
     expect(engine.bagCount.value, 3);
     expect(
@@ -98,7 +101,7 @@ void main() {
       'PKR 567,000',
     );
     for (var i = 0; i < 3; i++) {
-      await tester.tap(find.byKey(const ValueKey('bag-minus')));
+      await tester.tap(find.byKey(const ValueKey('bag-minus-0')));
       await tester.pump();
     }
     // Empty: no item row, but the notice is still there.
@@ -114,6 +117,30 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('bag-close')));
     await settle(tester, 500);
     expect(find.byKey(const ValueKey('bag-sheet')), findsNothing);
+  });
+
+  testWidgets('a camera in another finish or with another lens is its own '
+      'line, and accessories sit beside it', (tester) async {
+    await openProduct(tester);
+    engine.bag
+      ..add(kCamera, finish: 0, lens: kKitLens)
+      ..add(kCamera, finish: 2, lens: 2)
+      ..add(itemById('hood'))
+      ..add(itemById('hood'));
+    await tester.tap(find.byKey(const ValueKey('bag-pill')));
+    await settle(tester, 500);
+    expect(find.text('SILVER · 35 F/1.4'), findsOneWidget);
+    expect(find.text('PAPER · 90 F/2.4'), findsOneWidget);
+    expect(find.text('LENS HOOD'), findsOneWidget);
+    expect(engine.bagCount.value, 4);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('bag-total'))).data,
+      formatPrice(cameraPrice(kKitLens) + cameraPrice(2) + 2 * 6500),
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('bag-qty-2'))).data,
+      '02',
+    );
   });
 
   testWidgets('the bag opens from Home too', (tester) async {

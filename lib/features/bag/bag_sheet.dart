@@ -4,28 +4,17 @@ import '../../app/lcd_text.dart';
 import '../../app/pills.dart';
 import '../../app/scope.dart';
 import '../../app/tokens.dart';
-import '../../engine/camera_model.dart';
 import '../../engine/engine.dart';
 import '../../engine/lcd.dart';
 import '../../engine/math3d.dart';
 import '../../motion/haptics.dart';
+import '../../store/bag.dart';
+import '../../store/catalog.dart';
 
-/// Price of one camera, in rupees. Invented, like everything else here.
-const int kUnitPrice = 189000;
+export '../../store/catalog.dart' show formatPrice;
 
-/// "PKR 189,000".
-String formatPrice(int rupees) {
-  final digits = rupees.toString();
-  final out = StringBuffer('PKR ');
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
-    out.write(digits[i]);
-  }
-  return out.toString();
-}
-
-/// Opens the bag: the item, its quantity, and the notice that none of this
-/// is for sale. There is deliberately no checkout.
+/// Opens the bag: each item, its quantity, the total, and the notice that
+/// none of this is for sale. There is deliberately no checkout.
 Future<void> showBagSheet(BuildContext context) {
   final engine = KamraScope.of(context);
   return showModalBottomSheet<void>(
@@ -49,157 +38,185 @@ class BagSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final engine = KamraScope.of(context);
-    void change(int by) {
-      final next = (engine.bagCount.value + by).clamp(0, 99).toDouble();
-      if (next == engine.bagCount.value) return;
-      Haptics.toggle();
-      engine.bagCount.value = next;
-    }
-
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          KSpace.l,
-          KSpace.l,
-          KSpace.l,
-          KSpace.m,
-        ),
-        child: ValueListenableBuilder<double>(
-          valueListenable: engine.bagCount,
-          builder: (context, count, _) {
-            final quantity = count.round();
-            return Column(
-              key: const ValueKey('bag-sheet'),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Text('BAG', style: KType.label),
-                    const Spacer(),
-                    LcdValue(
-                      value: engine.bagCount,
-                      format: _two,
-                      cells: 2,
-                      height: 14,
-                      color: KColors.amber,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: KSpace.m),
-                const Divider(),
-                const SizedBox(height: KSpace.m),
-                if (quantity == 0)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: KSpace.l),
-                    child: Text(
-                      'Nothing in the bag yet.',
-                      style: KType.headline.copyWith(fontSize: 30),
-                    ),
-                  )
-                else ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // Even the thumbnail is drawn live.
-                      Semantics(
-                        label: 'Picture of ${Brand.product}',
-                        child: CustomPaint(
-                          size: const Size(112, 84),
-                          painter: _ThumbnailPainter(engine),
-                        ),
-                      ),
-                      const SizedBox(width: KSpace.m),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              Brand.product,
-                              style: KType.headline.copyWith(fontSize: 28),
-                            ),
-                            const SizedBox(height: KSpace.xs),
-                            Text(
-                              '35 MM  F/1.4  COMPACT',
-                              style: KType.label.copyWith(fontSize: 10),
-                            ),
-                            const SizedBox(height: KSpace.s),
-                            Text(formatPrice(kUnitPrice), style: KType.mono),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: KSpace.m),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            KSpace.l,
+            KSpace.l,
+            KSpace.l,
+            KSpace.m,
+          ),
+          child: ListenableBuilder(
+            listenable: engine.bag,
+            builder: (context, _) {
+              final bag = engine.bag;
+              final lines = bag.lines;
+              return Column(
+                key: const ValueKey('bag-sheet'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Row(
                     children: [
-                      const Text('QUANTITY', style: KType.label),
+                      const Text('BAG', style: KType.label),
                       const Spacer(),
-                      _Stepper(
-                        label: 'Remove one',
-                        minus: true,
-                        onTap: () => change(-1),
-                      ),
-                      Semantics(
-                        label: 'Quantity $quantity',
-                        excludeSemantics: true,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: KSpace.m,
-                          ),
-                          child: LcdValue(
-                            value: engine.bagCount,
-                            format: _two,
-                            cells: 2,
-                            height: 18,
-                          ),
-                        ),
-                      ),
-                      _Stepper(
-                        label: 'Add one',
-                        minus: false,
-                        onTap: () => change(1),
+                      LcdValue(
+                        value: engine.bagCount,
+                        format: _two,
+                        cells: 2,
+                        height: 14,
+                        color: KColors.amber,
                       ),
                     ],
                   ),
                   const SizedBox(height: KSpace.m),
                   const Divider(),
-                  const SizedBox(height: KSpace.m),
-                  Row(
-                    children: [
-                      const Text('TOTAL', style: KType.label),
-                      const Spacer(),
-                      Text(
-                        formatPrice(kUnitPrice * quantity),
-                        key: const ValueKey('bag-total'),
-                        style: KType.mono.copyWith(fontSize: 16),
+                  if (lines.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: KSpace.xl),
+                      child: Text(
+                        'Nothing in the bag yet.',
+                        style: KType.headline.copyWith(fontSize: 30),
                       ),
-                    ],
+                    )
+                  else ...[
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        itemCount: lines.length,
+                        separatorBuilder: (_, _) => const Divider(),
+                        itemBuilder: (context, i) =>
+                            _LineRow(index: i, line: lines[i], engine: engine),
+                      ),
+                    ),
+                    const Divider(),
+                    const SizedBox(height: KSpace.m),
+                    Row(
+                      children: [
+                        const Text('TOTAL', style: KType.label),
+                        const Spacer(),
+                        Text(
+                          formatPrice(bag.total),
+                          key: const ValueKey('bag-total'),
+                          style: KType.mono.copyWith(fontSize: 16),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: KSpace.l),
+                  Text(
+                    Brand.notice,
+                    key: const ValueKey('bag-notice'),
+                    style: KType.body.copyWith(
+                      fontSize: 15,
+                      color: KColors.paperDim,
+                    ),
+                  ),
+                  const SizedBox(height: KSpace.l),
+                  Center(
+                    child: KPill(
+                      key: const ValueKey('bag-close'),
+                      label: 'Close',
+                      primary: false,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
                   ),
                 ],
-                const SizedBox(height: KSpace.l),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One line of the bag: a live thumbnail, what it is, its price and the
+/// quantity buttons.
+class _LineRow extends StatelessWidget {
+  const _LineRow({
+    required this.index,
+    required this.line,
+    required this.engine,
+  });
+
+  final int index;
+  final BagLine line;
+  final KamraEngine engine;
+
+  @override
+  Widget build(BuildContext context) {
+    void change(int by) {
+      if (engine.bag.change(line, by)) Haptics.toggle();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: KSpace.m),
+      child: Row(
+        children: [
+          // Even the thumbnail is drawn live.
+          Semantics(
+            label: 'Picture of ${line.item.name}',
+            child: CustomPaint(
+              size: const Size(96, 72),
+              painter: _ThumbnailPainter(engine, line),
+            ),
+          ),
+          const SizedBox(width: KSpace.m),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  Brand.notice,
-                  key: const ValueKey('bag-notice'),
-                  style: KType.body.copyWith(
-                    fontSize: 15,
-                    color: KColors.paperDim,
-                  ),
+                  line.item.name,
+                  style: KType.headline.copyWith(fontSize: 22),
                 ),
-                const SizedBox(height: KSpace.l),
-                Center(
-                  child: KPill(
-                    key: const ValueKey('bag-close'),
-                    label: 'Close',
-                    primary: false,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
+                const SizedBox(height: 2),
+                Text(
+                  line.detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KType.label.copyWith(fontSize: 9, letterSpacing: 0.8),
+                ),
+                const SizedBox(height: KSpace.xs),
+                Text(
+                  formatPrice(line.unitPrice),
+                  style: KType.mono.copyWith(fontSize: 12),
                 ),
               ],
-            );
-          },
-        ),
+            ),
+          ),
+          _Stepper(
+            key: ValueKey('bag-minus-$index'),
+            label: 'Remove one ${line.item.name}',
+            minus: true,
+            onTap: () => change(-1),
+          ),
+          Semantics(
+            label: 'Quantity ${line.quantity}',
+            excludeSemantics: true,
+            child: SizedBox(
+              width: 28,
+              child: Text(
+                line.quantity.toString().padLeft(2, '0'),
+                key: ValueKey('bag-qty-$index'),
+                textAlign: TextAlign.center,
+                style: KType.mono,
+              ),
+            ),
+          ),
+          _Stepper(
+            key: ValueKey('bag-plus-$index'),
+            label: 'Add one ${line.item.name}',
+            minus: false,
+            onTap: () => change(1),
+          ),
+        ],
       ),
     );
   }
@@ -207,6 +224,7 @@ class BagSheet extends StatelessWidget {
 
 class _Stepper extends StatelessWidget {
   const _Stepper({
+    super.key,
     required this.label,
     required this.minus,
     required this.onTap,
@@ -222,11 +240,10 @@ class _Stepper extends StatelessWidget {
       button: true,
       label: label,
       child: GestureDetector(
-        key: ValueKey(minus ? 'bag-minus' : 'bag-plus'),
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          width: 48,
+          width: 44,
           height: 48,
           child: CustomPaint(painter: _SignPainter(minus)),
         ),
@@ -245,15 +262,15 @@ class _SignPainter extends CustomPainter {
     final c = size.center(Offset.zero);
     canvas.drawCircle(
       c,
-      18,
+      16,
       Paint()
         ..color = KColors.hairline
         ..style = PaintingStyle.stroke,
     );
     final ink = Paint()..color = KColors.paper;
-    canvas.drawRect(Rect.fromCenter(center: c, width: 12, height: 1.5), ink);
+    canvas.drawRect(Rect.fromCenter(center: c, width: 11, height: 1.5), ink);
     if (!minus) {
-      canvas.drawRect(Rect.fromCenter(center: c, width: 1.5, height: 12), ink);
+      canvas.drawRect(Rect.fromCenter(center: c, width: 1.5, height: 11), ink);
     }
   }
 
@@ -261,27 +278,29 @@ class _SignPainter extends CustomPainter {
   bool shouldRepaint(_SignPainter oldDelegate) => oldDelegate.minus != minus;
 }
 
-/// The camera at a fixed three-quarter view, drawn by the same renderer.
+/// The item at a fixed three-quarter view, drawn by the same renderers,
+/// in the finish and with the lens of this line.
 class _ThumbnailPainter extends CustomPainter {
-  const _ThumbnailPainter(this.engine);
+  const _ThumbnailPainter(this.engine, this.line);
 
   final KamraEngine engine;
+  final BagLine line;
 
   @override
   void paint(Canvas canvas, Size size) {
-    engine.renderer
-      ..update(
-        yaw: 30 * degrees,
-        pitch: 12 * degrees,
-        cx: size.width / 2,
-        cy: size.height / 2,
-        scale: size.width * 0.74 / Kamra01.width,
-        pivotZ: Kamra01.pivotRest,
-      )
-      ..draw(canvas);
+    engine.art.paint(
+      canvas,
+      Offset.zero & size,
+      line.item,
+      yaw: 30 * degrees,
+      pitch: 12 * degrees,
+      fill: line.item.kind == ItemKind.camera ? 0.92 : 0.86,
+      finish: line.finish,
+      lens: line.lens,
+    );
   }
 
   @override
   bool shouldRepaint(_ThumbnailPainter oldDelegate) =>
-      oldDelegate.engine != engine;
+      oldDelegate.engine != engine || oldDelegate.line.key != line.key;
 }
