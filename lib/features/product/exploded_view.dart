@@ -118,6 +118,10 @@ class ExplodedView {
         gain[i] = 1 + separated * (_lift * lit - _dim * (1 - lit));
       }
     }
+    // A longer lens than the 35 makes the opened-up lens longer too: frame
+    // it a little wider and keep its middle in the middle.
+    final extra = engine.lensSpec.frontZ - kLenses[kKitLens].frontZ;
+    final fit = 200 / (200 + extra * (0.4 + 0.6 * progress));
     renderer.update(
       yaw: lerpDouble(24, 55, turn) * degrees,
       pitch: lerpDouble(10, 15, turn) * degrees,
@@ -125,10 +129,10 @@ class ExplodedView {
       explode: progress,
       cx: size.width * 0.5,
       cy: top + size.height * lerpDouble(0.4, 0.43, turn),
-      scale: size.width / Kamra01.width * lerpDouble(0.8, 0.97, progress),
+      scale: size.width / Kamra01.width * lerpDouble(0.8, 0.97, progress) * fit,
       pivotX: Kamra01.lensX * turn,
       pivotY: Kamra01.lensY * turn,
-      pivotZ: lerpDouble(Kamra01.pivotRest, 118, progress),
+      pivotZ: lerpDouble(Kamra01.pivotRest, 118, progress) + extra / 2,
       distance: lerpDouble(460, 820, progress),
     );
     gain.fillRange(0, gain.length, 1);
