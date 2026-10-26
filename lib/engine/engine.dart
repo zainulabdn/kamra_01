@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import '../store/bag.dart';
 import 'camera_model.dart';
 import 'finishes.dart';
+import 'item_art.dart';
 import 'mesh.dart';
 import 'point_cloud.dart';
 import 'renderer.dart';
@@ -123,6 +124,9 @@ class KamraEngine {
   /// without touching the others: for a thumbnail of a bag line.
   void applyFinish(SceneRenderer renderer, int index) =>
       _palette.apply(renderer, index, index, 0);
+
+  /// Draws anything the store sells (camera, lens or accessory).
+  late final ItemArt art = ItemArt(this);
 
   /// What is in the bag.
   final Bag bag = Bag();
