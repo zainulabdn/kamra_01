@@ -7,6 +7,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../store/bag.dart';
+import '../store/roll.dart';
 import 'camera_model.dart';
 import 'finishes.dart';
 import 'item_art.dart';
@@ -130,6 +131,9 @@ class KamraEngine {
 
   /// What is in the bag.
   final Bag bag = Bag();
+
+  /// The film in the camera, for Shoot mode.
+  final Roll roll = Roll();
 
   /// Items in the bag, as a double so LCD numerals can follow it.
   final ValueNotifier<double> bagCount = ValueNotifier(0);
