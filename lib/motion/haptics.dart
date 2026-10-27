@@ -34,4 +34,7 @@ abstract final class Haptics {
 
   /// Something was added to the bag.
   static void confirm() => _play('confirm', HapticFeedback.mediumImpact);
+
+  /// The shutter fired.
+  static void shutter() => _play('shutter', HapticFeedback.heavyImpact);
 }
