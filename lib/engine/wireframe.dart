@@ -1,13 +1,16 @@
-// The model as lines: every edge of every triangle, drawn with
-// Canvas.drawRawPoints(PointMode.lines) from the screen positions the solid
-// renderer has just computed. Nothing is transformed twice.
+// The model as lines: every edge of every triangle, drawn from the screen
+// positions the solid renderer has just computed. Nothing is transformed
+// twice.
 //
 // Edges are found once, at startup, with the two triangles on either side
 // of each. A frame then keeps an edge if either of its triangles faces the
-// eye (or every edge, when culling is off) and writes its two ends into a
-// buffer that never changes size. Like the point cloud, a frame draws the
-// shortest of a few pre-made views of that buffer and parks the unused tail
-// off screen, so nothing is allocated per frame.
+// eye (or every edge, when culling is off). Each kept edge becomes a thin
+// quad of two triangles, written into buffers that never change size, and
+// all of them go to the GPU in one Canvas.drawVertices call: geometry the
+// GPU can draw as it is, rather than fifteen thousand lines for the engine
+// to turn into geometry every frame. Like the point cloud, a frame uses the
+// shortest of a few pre-made views of the buffers and parks the unused tail
+// off screen, so nothing is allocated per frame but the Vertices object.
 
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -58,6 +61,16 @@ class Wireframe {
     _t1 = Int32List.fromList(t1);
     _amber = Uint8List.fromList(kind);
     _front = Uint8List(model.triangleCount);
+    final corners = a.length * 6 + _quadRung;
+    _quadXY = Float32List(corners * 2);
+    _quadRgba = Int32List(corners);
+    for (var len = _quadRung; len < corners + _quadRung; len += _quadRung) {
+      final n = math.min(len, corners);
+      _quadViews.add((
+        Float32List.sublistView(_quadXY, 0, n * 2),
+        Int32List.sublistView(_quadRgba, 0, n),
+      ));
+    }
     for (var k = 0; k < 3; k++) {
       final data = Float32List(a.length * 4 + _rung);
       _lines.add(data);
@@ -87,6 +100,14 @@ class Wireframe {
   final List<List<Float32List>> _ladders = [];
   final Int32List _used = Int32List(3);
   static const int _rung = 4096;
+
+  /// The quads: six corners (two triangles) per edge, and their colours.
+  late final Float32List _quadXY;
+  late final Int32List _quadRgba;
+  final List<(Float32List, Int32List)> _quadViews = [];
+  static const int _quadRung = 6 * 512;
+  int _quadUsed = 0;
+  final Paint _quadPaint = Paint();
 
   /// How many edges the last [update] kept.
   int edges = 0;
@@ -159,23 +180,66 @@ class Wireframe {
     }
   }
 
-  /// Draws the edges kept by the last [update]: [paper] for most of them,
-  /// [amber] for the amber parts and [glass] (or [paper]) for the glass.
-  /// Allocates nothing.
+  /// Draws the edges kept by the last [update] in the colour and width of
+  /// [paper] for most of them, [amber] for the amber parts and [glass] (or
+  /// [paper]) for the glass. Allocates nothing but the Vertices object.
   void draw(Canvas canvas, Paint paper, Paint amber, [Paint? glass]) {
+    final xy = _quadXY, rgba = _quadRgba;
+    var c = 0;
     for (var k = 0; k < 3; k++) {
       final used = _used[k];
       if (used == 0) continue;
-      final view = _ladders[k][(used - 1) ~/ _rung];
-      for (var n = used; n < view.length; n++) {
-        view[n] = -1e5;
+      final paint = k == 0 ? paper : (k == 1 ? amber : glass ?? paper);
+      final colour = paint.color.toARGB32();
+      if (colour >>> 24 == 0) continue;
+      final half = paint.strokeWidth / 2;
+      final ends = _lines[k];
+      for (var i = 0; i < used; i += 4) {
+        final x0 = ends[i],
+            y0 = ends[i + 1],
+            x1 = ends[i + 2],
+            y1 = ends[i + 3];
+        final dx = x1 - x0, dy = y1 - y0;
+        final len = math.sqrt(dx * dx + dy * dy);
+        if (len < 1e-6) continue;
+        final nx = -dy / len * half, ny = dx / len * half;
+        final o = c * 2;
+        // Two triangles: (a, b, c) and (a, c, d) around the line.
+        xy[o] = x0 + nx;
+        xy[o + 1] = y0 + ny;
+        xy[o + 2] = x0 - nx;
+        xy[o + 3] = y0 - ny;
+        xy[o + 4] = x1 - nx;
+        xy[o + 5] = y1 - ny;
+        xy[o + 6] = x0 + nx;
+        xy[o + 7] = y0 + ny;
+        xy[o + 8] = x1 - nx;
+        xy[o + 9] = y1 - ny;
+        xy[o + 10] = x1 + nx;
+        xy[o + 11] = y1 + ny;
+        for (var j = 0; j < 6; j++) {
+          rgba[c + j] = colour;
+        }
+        c += 6;
       }
-      canvas.drawRawPoints(
-        PointMode.lines,
-        view,
-        k == 0 ? paper : (k == 1 ? amber : glass ?? paper),
-      );
     }
+    // Corners left over from a busier frame are parked off screen.
+    for (var i = c; i < _quadUsed; i++) {
+      xy[i * 2] = -1e5;
+      xy[i * 2 + 1] = -1e5;
+      rgba[i] = 0;
+    }
+    _quadUsed = c;
+    if (c == 0) return;
+    final (positions, colours) = _quadViews[(c - 1) ~/ _quadRung];
+    final vertices = Vertices.raw(
+      VertexMode.triangles,
+      positions,
+      colors: colours,
+    );
+    // BlendMode.dst = take the vertex colours and ignore the paint colour.
+    canvas.drawVertices(vertices, BlendMode.dst, _quadPaint);
+    vertices.dispose();
   }
 
   /// Draws every vertex the renderer projected (of the parts it shows) as
