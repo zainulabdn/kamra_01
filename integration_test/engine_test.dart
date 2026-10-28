@@ -10,6 +10,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kamra_01/app/wordmark.dart';
@@ -24,6 +25,8 @@ import 'package:kamra_01/app/tokens.dart';
 import 'package:kamra_01/features/product/buy_bar.dart';
 import 'package:kamra_01/features/product/product_hero.dart';
 import 'package:kamra_01/features/product/product_page.dart';
+import 'package:kamra_01/features/how/how_screen.dart';
+import 'package:kamra_01/features/shoot/shoot_screen.dart';
 import 'package:kamra_01/main.dart';
 
 class _Stats {
@@ -102,6 +105,24 @@ class _Stats {
       }
     }
     return [l, t, r, b];
+  }
+
+  /// Clearly blue pixels (the first-drawn parts in the draw-order pass).
+  int get blue {
+    var n = 0;
+    for (var i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 2] > 120 && pixels[i + 2] > pixels[i] + 40) n++;
+    }
+    return n;
+  }
+
+  /// Average brightness, 0 to 255.
+  double get brightness {
+    var sum = 0;
+    for (var i = 0; i < pixels.length; i += 4) {
+      sum += pixels[i] + pixels[i + 1] + pixels[i + 2];
+    }
+    return sum / (pixels.length / 4) / 3;
   }
 
   /// Pixels close to the silver of the top plate.
@@ -557,7 +578,7 @@ void main() {
     expect(find.byKey(const ValueKey('bag-sheet')), findsOneWidget);
     expect(find.text(Brand.notice), findsWidgets);
     expect(find.text('PKR 189,000'), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('bag-plus')));
+    await tester.tap(find.byKey(const ValueKey('bag-plus-0')));
     await run(tester, const Duration(milliseconds: 100));
     expect(engine.bagCount.value, 2);
     await tester.tap(find.byKey(const ValueKey('bag-close')));
@@ -579,5 +600,116 @@ void main() {
     await run(tester, const Duration(milliseconds: 1700));
     expect(page.specCount.value, 1);
     debugPrint('KAMRA e2e: specs counted up after $drags drags');
+  });
+
+  testWidgets('finishes, the wireframe and a lens swap, drawn by the GPU', (
+    tester,
+  ) async {
+    final engine = KamraEngine(wordmark: 'KAMRA');
+    await tester.pumpWidget(KamraApp(engine: engine, skipBoot: true));
+    await run(tester, const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('explore-0')));
+    await run(tester, const Duration(milliseconds: 1000));
+    final productScene = find.byKey(ProductPage.sceneKey);
+    final silver = await capture(tester, productScene);
+
+    // The paper finish: the covering turns cream.
+    final page = tester.state<ProductPageState>(find.byType(ProductPage));
+    page.scroll.jumpTo(300);
+    await run(tester, const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const ValueKey('finish-paper')));
+    await run(tester, const Duration(milliseconds: 800));
+    page.scroll.jumpTo(0);
+    await run(tester, const Duration(milliseconds: 150));
+    final paper = await capture(tester, productScene);
+    debugPrint(
+      'KAMRA e2e: paper-white pixels silver ${silver.paper}, '
+      'paper ${paper.paper}',
+    );
+    expect(paper.paper, greaterThan(silver.paper * 3 + 2000));
+
+    // WIRE: thin lines instead of surfaces.
+    await tester.tap(find.byKey(const ValueKey('toggle-wire')));
+    await run(tester, const Duration(milliseconds: 700));
+    final wire = await capture(tester, productScene);
+    debugPrint(
+      'KAMRA e2e: wire solidity ${wire.solidity.toStringAsFixed(2)} '
+      '(solid ${paper.solidity.toStringAsFixed(2)}), '
+      'coverage ${wire.coverage.toStringAsFixed(3)}',
+    );
+    expect(wire.coverage, lessThan(paper.coverage));
+    // (On a 3x screen a 0.7 point line is two pixels wide, so lines still
+    // score fairly high here; surfaces score higher.)
+    expect(wire.solidity, lessThan(paper.solidity - 0.03));
+    expect(wire.amber, greaterThan(50));
+    await tester.tap(find.byKey(const ValueKey('toggle-solid')));
+    await run(tester, const Duration(milliseconds: 700));
+
+    // The 90: unscrew, turn round, screw on.
+    final before = await capture(tester, productScene);
+    page.scroll.jumpTo(300);
+    await run(tester, const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const ValueKey('lens-90')));
+    await run(tester, const Duration(milliseconds: 2200));
+    expect(engine.lens.value, 2);
+    expect(engine.swapping.value, isFalse);
+    page.scroll.jumpTo(0);
+    await run(tester, const Duration(milliseconds: 150));
+    final after = await capture(tester, productScene);
+    expect(after.differenceFrom(before), greaterThan(0.01));
+  });
+
+  testWidgets('Shoot: the street is drawn, exposure changes it, the shutter '
+      'fills the roll', (tester) async {
+    final engine = KamraEngine(wordmark: 'KAMRA');
+    await tester.pumpWidget(KamraApp(engine: engine, skipBoot: true));
+    await run(tester, const Duration(milliseconds: 400));
+    Navigator.of(tester.element(find.byType(HomeScreen))).push(ShootRoute());
+    await run(tester, const Duration(milliseconds: 900));
+    final finder = find.byKey(ShootScreen.sceneKey);
+    final normal = await capture(tester, finder);
+    expect(normal.coverage, greaterThan(0.2), reason: 'a lit street');
+    expect(normal.amber, greaterThan(20), reason: 'the neon sign');
+
+    // Three stops less ISO: a darker frame.
+    await tester.drag(
+      find.byKey(const ValueKey('dial-iso')),
+      const Offset(-(kDragSlopDefault + 3 * 24 + 6), 0),
+    );
+    await run(tester, const Duration(milliseconds: 300));
+    final dark = await capture(tester, finder);
+    debugPrint(
+      'KAMRA e2e: viewfinder brightness ${normal.brightness.toStringAsFixed(1)}'
+      ' -> ${dark.brightness.toStringAsFixed(1)} after lowering ISO',
+    );
+    expect(dark.brightness, lessThan(normal.brightness));
+
+    await tester.tap(find.byKey(ShootScreen.shutterKey));
+    await run(tester, const Duration(milliseconds: 800));
+    expect(engine.roll.count, 1);
+  });
+
+  testWidgets('How it is made: the draw-order pass is drawn in its ramp', (
+    tester,
+  ) async {
+    final engine = KamraEngine(wordmark: 'KAMRA');
+    await tester.pumpWidget(KamraApp(engine: engine, skipBoot: true));
+    await run(tester, const Duration(milliseconds: 400));
+    Navigator.of(tester.element(find.byType(HomeScreen))).push(HowRoute());
+    await run(tester, const Duration(milliseconds: 800));
+    final how = tester.state<HowScreenState>(find.byType(HowScreen));
+    how.scroll.jumpTo(how.scrub.start + how.scrub.distance * 0.7);
+    await run(tester, const Duration(milliseconds: 200));
+    final ordered = await capture(tester, find.byKey(HowScreen.sceneKey));
+    how.scroll.jumpTo(how.scrub.start + how.scrub.distance * 0.3);
+    await run(tester, const Duration(milliseconds: 200));
+    final lines = await capture(tester, find.byKey(HowScreen.sceneKey));
+    debugPrint(
+      'KAMRA e2e: draw-order pass blue pixels ${ordered.blue}, '
+      'triangle pass solidity ${lines.solidity.toStringAsFixed(2)}',
+    );
+    expect(ordered.blue, greaterThan(2000));
+    expect(lines.solidity, lessThan(ordered.solidity));
+    expect(engine.renderer.lighting, 1);
   });
 }
