@@ -1,8 +1,21 @@
-/// Copy for the three Home cards. All of it is invented.
+/// What a Home card leads to.
+enum CardKind { product, shoot, shop, pipeline }
+
+/// Copy for the Home cards. All of it is invented.
 class HeroCard {
-  const HeroCard(this.label, this.headline, this.copy);
+  const HeroCard(
+    this.label,
+    this.headline,
+    this.copy, {
+    this.kind = CardKind.product,
+    this.cta = 'Explore',
+  });
 
   final String label, headline, copy;
+  final CardKind kind;
+
+  /// The button's label.
+  final String cta;
 }
 
 const List<HeroCard> heroCards = [
@@ -21,7 +34,29 @@ const List<HeroCard> heroCards = [
     'Every point,\ndrawn live.',
     'Fifteen thousand points on a canvas. No images anywhere.',
   ),
+  HeroCard(
+    '04 / SHOOT',
+    'Take it out\nat night.',
+    'A street of lights to aim at, and a roll of thirty-six frames.',
+    kind: CardKind.shoot,
+    cta: 'Shoot',
+  ),
+  HeroCard(
+    '05 / LENSES',
+    'Three lenses,\none mount.',
+    'Wide, everyday and portrait, and a few small things to go with them.',
+    kind: CardKind.shop,
+    cta: 'Shop',
+  ),
+  HeroCard(
+    '06 / PIPELINE',
+    'Drawn from\nnothing.',
+    'No pictures, no 3D files. Watch the camera drawn, pass by pass.',
+    kind: CardKind.pipeline,
+    cta: 'See how',
+  ),
 ];
 
-/// The (invented) price shown on every card and on the product page.
+/// The (invented) price shown on the product cards: the camera with the
+/// lens it comes with.
 const String kPrice = 'PKR 189,000';
