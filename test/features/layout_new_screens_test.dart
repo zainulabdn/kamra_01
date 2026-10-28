@@ -35,6 +35,8 @@ void main() {
           bottom: inset.bottom * 3,
         );
       addTearDown(tester.view.reset);
+      // With a screen reader on, so semantics mistakes fail here too.
+      final semantics = tester.ensureSemantics();
       final engine = KamraEngine(wordmark: 'KAMRA', points: 1500);
       engine.roll.take(
         const ShotSettings(
@@ -66,6 +68,19 @@ void main() {
           await tester.pump(const Duration(milliseconds: 16));
         }
         expect(tester.takeException(), isNull, reason: screen);
+        if (screen == 'shoot') {
+          // Every dial at both ends of its travel.
+          for (final dial in ['aperture', 'shutter', 'iso']) {
+            for (final dx in [-600.0, 600.0]) {
+              await tester.drag(
+                find.byKey(ValueKey('dial-$dial')),
+                Offset(dx, 0),
+              );
+              await tester.pump();
+              expect(tester.takeException(), isNull, reason: '$dial at end');
+            }
+          }
+        }
         Navigator.of(home).pop();
         for (var t = 0; t < 500; t += 16) {
           await tester.pump(const Duration(milliseconds: 16));
@@ -77,6 +92,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(tester.takeException(), isNull, reason: 'bag');
+      semantics.dispose();
     });
   }
 }

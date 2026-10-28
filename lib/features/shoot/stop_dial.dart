@@ -83,8 +83,11 @@ class _StopDialState extends State<StopDial> {
                 decreasedValue: v.round() > 0
                     ? widget.spoken(v.round() - 1)
                     : null,
-                onIncrease: () => _set(v.round() + 1),
-                onDecrease: () => _set(v.round() - 1),
+                // At either end there is nowhere to go: no action, no value.
+                onIncrease: v.round() < widget.count - 1
+                    ? () => _set(v.round() + 1)
+                    : null,
+                onDecrease: v.round() > 0 ? () => _set(v.round() - 1) : null,
                 slider: true,
                 child: child,
               ),
