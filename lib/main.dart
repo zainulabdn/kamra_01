@@ -18,6 +18,13 @@ void main() {
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
   final engine = KamraEngine(wordmark: Brand.name);
   engine.hudVisible.value = kShowHud;
+  // Screenshot helpers: start in a given finish, with a given lens.
+  engine.lens.value = kStartLens;
+  if (kStartFinish != 0) {
+    engine
+      ..finish.value = kStartFinish
+      ..paintFinish(kStartFinish, kStartFinish, 1);
+  }
   runApp(KamraApp(engine: engine));
 }
 
