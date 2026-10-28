@@ -11,6 +11,9 @@ import 'package:kamra_01/features/focus_field/focus_field_section.dart';
 import 'package:kamra_01/features/home/home_screen.dart';
 import 'package:kamra_01/features/product/product_hero.dart';
 import 'package:kamra_01/features/product/product_page.dart';
+import 'package:kamra_01/features/how/how_screen.dart';
+import 'package:kamra_01/features/shoot/shoot_screen.dart';
+import 'package:kamra_01/features/shop/shop_screen.dart';
 import 'package:kamra_01/main.dart';
 
 void main() {
@@ -97,5 +100,74 @@ void main() {
       );
       await wait(300);
     }, reportKey: 'aperture_and_focus');
+
+    // Back at the top: the wireframe while it turns, then a lens swap.
+    page.scroll.jumpTo(0);
+    await wait(300);
+    await tester.tap(find.byKey(const ValueKey('toggle-wire')));
+    await wait(600);
+    await binding.watchPerformance(() async {
+      await tester.timedDrag(
+        find.byKey(ProductHero.spinKey),
+        const Offset(240, 0),
+        const Duration(milliseconds: 180),
+      );
+      await wait(2500);
+    }, reportKey: 'wire_rotate');
+    await tester.tap(find.byKey(const ValueKey('toggle-solid')));
+    await wait(600);
+    page.scroll.jumpTo(300);
+    await wait(300);
+    await binding.watchPerformance(() async {
+      await tester.tap(find.byKey(const ValueKey('lens-90')));
+      await wait(2200);
+    }, reportKey: 'lens_swap');
+
+    // Shoot: the viewfinder running, a dial turning, a focus pull and a
+    // frame taken.
+    Navigator.of(tester.element(find.byType(ProductPage))).push(ShootRoute());
+    await wait(800);
+    await binding.watchPerformance(() async {
+      await wait(1500);
+      await tester.timedDrag(
+        find.byKey(const ValueKey('dial-aperture')),
+        const Offset(-120, 0),
+        const Duration(milliseconds: 600),
+      );
+      await tester.tap(find.byKey(ShootScreen.viewfinderKey));
+      await wait(800);
+      await tester.tap(find.byKey(ShootScreen.shutterKey));
+      await wait(900);
+    }, reportKey: 'shoot');
+
+    // How it is made: scrolling through every pass.
+    Navigator.of(tester.element(find.byType(ShootScreen))).push(HowRoute());
+    await wait(800);
+    final how = tester.state<HowScreenState>(find.byType(HowScreen));
+    how.scroll.jumpTo(how.scrub.start);
+    await wait(300);
+    await binding.watchPerformance(() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.timedDrag(
+          find.byType(HowScreen),
+          const Offset(0, -330),
+          const Duration(milliseconds: 500),
+        );
+      }
+      await wait(400);
+    }, reportKey: 'how_scrub');
+
+    // The shop: every tile turning while the grid scrolls.
+    Navigator.of(tester.element(find.byType(HowScreen))).push(ShopRoute());
+    await wait(800);
+    await binding.watchPerformance(() async {
+      await wait(1000);
+      await tester.timedDrag(
+        find.byType(ShopScreen),
+        const Offset(0, -400),
+        const Duration(milliseconds: 600),
+      );
+      await wait(1000);
+    }, reportKey: 'shop');
   });
 }
