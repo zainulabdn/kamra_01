@@ -12,9 +12,18 @@ import '../../debug/launch_flags.dart';
 import '../../engine/engine.dart';
 import '../../engine/lcd.dart';
 import '../../motion/parallax_flow.dart';
+import '../../store/catalog.dart';
+import '../../engine/camera_model.dart';
 import '../bag/bag_sheet.dart';
 import '../boot/boot_sequence.dart';
+import '../how/how_screen.dart';
+import '../menu/menu_screen.dart';
 import '../product/product_page.dart';
+import '../shoot/shoot_screen.dart';
+import '../roll/roll_screen.dart';
+import '../shop/item_page.dart';
+import '../shop/shop_screen.dart';
+import '../../store/shot.dart';
 import 'hero_cards.dart';
 import 'home_layout.dart';
 import 'home_scene.dart';
@@ -66,6 +75,9 @@ class HomeScreenState extends State<HomeScreen>
     WidgetsBinding.instance.addObserver(this);
     _pager.addListener(_onScroll);
     _ticker = createTicker(_onTick)..start();
+    if (kOpenScreen.isNotEmpty || kStartShots > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openForScreenshot());
+    }
     if (kStartCard != 0 || kOpenProduct || kOpenBag > 0) {
       // Screenshot helpers: jump to a card, open the product page, or fill
       // the bag and open it.
@@ -73,7 +85,15 @@ class HomeScreenState extends State<HomeScreen>
         _pager.jumpTo(_width * kStartCard);
         if (kOpenProduct) _explore(kStartCard);
         if (kOpenBag > 0) {
-          KamraScope.of(context).bagCount.value = kOpenBag.toDouble();
+          // A spread of lines: cameras in each finish, then accessories.
+          final bag = KamraScope.of(context).bag;
+          for (var i = 0; i < kOpenBag; i++) {
+            if (i < 3) {
+              bag.add(kCamera, finish: i, lens: (kKitLens + i) % 3);
+            } else {
+              bag.add(kAccessories[(i - 3) % kAccessories.length]);
+            }
+          }
           showBagSheet(context);
         }
       });
@@ -122,7 +142,68 @@ class HomeScreenState extends State<HomeScreen>
       ..markChanged();
   }
 
+  /// Screenshot helper (see KAMRA_OPEN and KAMRA_SHOTS).
+  void _openForScreenshot() {
+    final engine = KamraScope.of(context);
+    for (var i = 0; i < kStartShots; i++) {
+      engine.roll.take(
+        ShotSettings(
+          lens: i % 3,
+          fNumber: math.max(
+            kLenses[i % 3].fNumber,
+            const <double>[1.4, 2.8, 2.4, 8, 2, 4][i % 6],
+          ),
+          shutter: const <double>[
+            1 / 125,
+            1 / 30,
+            1 / 60,
+            1,
+            1 / 15,
+            1 / 4,
+          ][i % 6],
+          iso: const [3200, 3200, 1600, 400, 6400, 800][i % 6],
+          focus: const <double>[1.3, 4, 10, 9, 2.2, 40][i % 6],
+          panX: const [0.0, -0.18, 0.12, 0.0, 0.2, -0.3][i % 6],
+          panY: const [0.0, 0.05, 0.02, 0.0, -0.05, 0.1][i % 6],
+          look: const [0, 0, 2, 0, 1, 0][i % 6],
+          time: 3.0 + i * 1.7,
+          seed: i,
+        ),
+      );
+    }
+    final navigator = Navigator.of(context);
+    switch (kOpenScreen) {
+      case 'shoot':
+        navigator.push(ShootRoute());
+      case 'roll':
+        navigator.push(RollRoute());
+      case 'how':
+        navigator.push(HowRoute());
+      case 'shop':
+        navigator.push(ShopRoute());
+      case 'menu':
+        navigator.push(MenuRoute());
+      default:
+        if (kOpenScreen.startsWith('item:')) {
+          navigator.push(ItemRoute(itemById(kOpenScreen.substring(5))));
+        }
+    }
+  }
+
   void _explore(int card) {
+    switch (heroCards[card].kind) {
+      case CardKind.shoot:
+        Navigator.of(context).push(ShootRoute());
+        return;
+      case CardKind.shop:
+        Navigator.of(context).push(ShopRoute());
+        return;
+      case CardKind.pipeline:
+        Navigator.of(context).push(HowRoute());
+        return;
+      case CardKind.product:
+        break;
+    }
     final engine = KamraScope.of(context);
     // Cards 0 and 2 hand their product over so it can glide; the lens card
     // has no counterpart on the product page and simply cross-fades.
@@ -209,15 +290,18 @@ class HomeScreenState extends State<HomeScreen>
                       children: [
                         KPill(
                           key: ValueKey('explore-$i'),
-                          label: 'Explore',
+                          label: heroCards[i].cta,
                           semanticsLabel:
-                              'Explore, ${heroCards[i].label.substring(5)}',
+                              '${heroCards[i].cta}, '
+                              '${heroCards[i].label.substring(5)}',
                           onPressed: () => _explore(i),
                         ),
-                        const SizedBox(width: KSpace.m),
-                        const IgnorePointer(
-                          child: Text(kPrice, style: KType.mono),
-                        ),
+                        if (heroCards[i].kind == CardKind.product) ...[
+                          const SizedBox(width: KSpace.m),
+                          const IgnorePointer(
+                            child: Text(kPrice, style: KType.mono),
+                          ),
+                        ],
                       ],
                     ),
                   ],
@@ -232,6 +316,8 @@ class HomeScreenState extends State<HomeScreen>
                   children: [
                     const Wordmark(),
                     const Spacer(),
+                    const MenuPill(),
+                    const SizedBox(width: KSpace.s),
                     BagPill(onPressed: () => showBagSheet(context)),
                   ],
                 ),
