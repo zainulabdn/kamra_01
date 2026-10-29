@@ -4,6 +4,7 @@ import '../../app/scope.dart';
 import '../../app/tokens.dart';
 import '../../engine/camera_model.dart';
 import '../../engine/finishes.dart';
+import '../../motion/reveal.dart';
 import '../../store/catalog.dart';
 
 /// The two choices on the product page: the finish (three swatches) and
@@ -25,10 +26,13 @@ class Configurator extends StatelessWidget {
       children: [
         Text(label, style: KType.label),
         const Spacer(),
+        // The choice and its price roll over like a readout.
         ValueListenableBuilder<int>(
           valueListenable: value,
-          builder: (context, v, _) =>
-              Text(name(v), style: KType.label.copyWith(color: KColors.paper)),
+          builder: (context, v, _) => RollText(
+            name(v),
+            style: KType.label.copyWith(color: KColors.paper),
+          ),
         ),
       ],
     );
@@ -97,14 +101,24 @@ class _Swatch extends StatelessWidget {
       selected: selected,
       label: 'Finish ${finish.name.toLowerCase()}',
       excludeSemantics: true,
-      child: GestureDetector(
-        key: ValueKey('finish-${finish.name.toLowerCase()}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 52,
-          height: 48,
-          child: CustomPaint(painter: _SwatchPainter(finish, selected)),
+      child: PressScale(
+        depth: 0.08,
+        child: GestureDetector(
+          key: ValueKey('finish-${finish.name.toLowerCase()}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 52,
+            height: 48,
+            // The amber ring grows out of the swatch when it is chosen.
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: selected ? 1 : 0),
+              duration: const Duration(milliseconds: 420),
+              curve: Motion.land,
+              builder: (context, ring, _) =>
+                  CustomPaint(painter: _SwatchPainter(finish, ring)),
+            ),
+          ),
         ),
       ),
     );
@@ -112,10 +126,12 @@ class _Swatch extends StatelessWidget {
 }
 
 class _SwatchPainter extends CustomPainter {
-  _SwatchPainter(this.finish, this.selected);
+  _SwatchPainter(this.finish, this.ring);
 
   final Finish finish;
-  final bool selected;
+
+  /// 0 = not chosen, 1 = chosen: the ring's size and strength.
+  final double ring;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -141,12 +157,12 @@ class _SwatchPainter extends CustomPainter {
           ..color = KColors.hairline
           ..style = PaintingStyle.stroke,
       );
-    if (selected) {
+    if (ring > 0.01) {
       canvas.drawCircle(
         c,
-        r + 4,
+        r + 4 * ring,
         Paint()
-          ..color = KColors.amber
+          ..color = KColors.amber.withValues(alpha: ring.clamp(0.0, 1.0))
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5,
       );
@@ -155,7 +171,7 @@ class _SwatchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SwatchPainter old) =>
-      old.finish != finish || old.selected != selected;
+      old.finish != finish || old.ring != ring;
 }
 
 /// A lens choice: its focal length large, its aperture small.
@@ -178,31 +194,34 @@ class _LensChip extends StatelessWidget {
       selected: selected,
       label: 'Lens ${lens.focal} millimetre, $f',
       excludeSemantics: true,
-      child: GestureDetector(
-        key: ValueKey('lens-${lens.focal}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          width: 84,
-          height: 48,
-          decoration: ShapeDecoration(
-            color: selected ? KColors.graphite : null,
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: selected ? KColors.amber : KColors.hairline,
+      child: PressScale(
+        depth: 0.05,
+        child: GestureDetector(
+          key: ValueKey('lens-${lens.focal}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: 84,
+            height: 48,
+            decoration: ShapeDecoration(
+              color: selected ? KColors.graphite : null,
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: selected ? KColors.amber : KColors.hairline,
+                ),
               ),
             ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text('${lens.focal}', style: KType.mono.copyWith(fontSize: 17)),
-              const SizedBox(width: 4),
-              Text(f, style: KType.label.copyWith(fontSize: 9)),
-            ],
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text('${lens.focal}', style: KType.mono.copyWith(fontSize: 17)),
+                const SizedBox(width: 4),
+                Text(f, style: KType.label.copyWith(fontSize: 9)),
+              ],
+            ),
           ),
         ),
       ),
