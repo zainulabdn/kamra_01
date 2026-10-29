@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../app/scope.dart';
 import '../../app/tokens.dart';
 import '../../engine/camera_model.dart';
+import '../../motion/reveal.dart';
 import '../../store/catalog.dart';
 
 /// The bar pinned to the bottom of the product page: the price, and a
@@ -43,17 +44,16 @@ class BuyBar extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  // Both roll over when another lens goes on.
+                  RollText(
                     '${Brand.product} · ${kLenses[lens].focal}MM',
-                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: KType.label,
                   ),
                   const SizedBox(height: 2),
-                  Text(
+                  RollText(
                     formatPrice(cameraPrice(lens)),
-                    key: const ValueKey('buy-price'),
-                    maxLines: 1,
+                    textKey: const ValueKey('buy-price'),
                     style: KType.mono.copyWith(fontSize: 16),
                   ),
                 ],
@@ -65,14 +65,16 @@ class BuyBar extends StatelessWidget {
             button: true,
             label: 'Add to bag',
             excludeSemantics: true,
-            child: GestureDetector(
-              key: buttonKey,
-              behavior: HitTestBehavior.opaque,
-              onTap: onAdd,
-              child: SizedBox(
-                width: 168,
-                height: 48,
-                child: CustomPaint(painter: _ButtonPainter(added)),
+            child: PressScale(
+              child: GestureDetector(
+                key: buttonKey,
+                behavior: HitTestBehavior.opaque,
+                onTap: onAdd,
+                child: SizedBox(
+                  width: 168,
+                  height: 48,
+                  child: CustomPaint(painter: _ButtonPainter(added)),
+                ),
               ),
             ),
           ),
