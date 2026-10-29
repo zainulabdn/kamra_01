@@ -54,6 +54,7 @@ class ItemPageState extends State<ItemPage>
     ..pitch = 14 * degrees;
   late final Ticker _ticker = createTicker(_onTick);
   final _Repaint _pose = _Repaint();
+  final ScrollController _scroll = ScrollController();
   Duration _last = Duration.zero;
   bool _added = false;
   Timer? _addedTimer;
@@ -65,6 +66,7 @@ class ItemPageState extends State<ItemPage>
   void dispose() {
     _ticker.dispose();
     _pose.dispose();
+    _scroll.dispose();
     _addedTimer?.cancel();
     super.dispose();
   }
@@ -112,6 +114,7 @@ class ItemPageState extends State<ItemPage>
       child: Stack(
         children: [
           CustomScrollView(
+            controller: _scroll,
             slivers: [
               SliverToBoxAdapter(
                 child: SizedBox(
@@ -140,7 +143,8 @@ class ItemPageState extends State<ItemPage>
                           engine,
                           item,
                           _spin,
-                          _pose,
+                          Listenable.merge([_pose, _scroll]),
+                          _scroll,
                           inset.top,
                         ),
                       ),
@@ -269,19 +273,31 @@ class ItemPageState extends State<ItemPage>
 }
 
 class _HeroPainter extends CustomPainter {
-  _HeroPainter(this.engine, this.item, this.spin, Listenable repaint, this.top)
-    : super(repaint: repaint);
+  _HeroPainter(
+    this.engine,
+    this.item,
+    this.spin,
+    Listenable repaint,
+    this.scroll,
+    this.top,
+  ) : super(repaint: repaint);
 
   final KamraEngine engine;
   final Item item;
   final Spin spin;
+  final ScrollController scroll;
 
   /// The safe area at the top, kept clear for the bar.
   final double top;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTRB(0, top + 40, size.width, size.height);
+    // Scrolling up, the item lags behind the page and shrinks into the
+    // space left above the text, so it seems further away than the words.
+    final scrolled = scroll.hasClients ? math.max(0.0, scroll.offset) : 0.0;
+    final room = size.height - top - 40;
+    final lag = math.min(scrolled * 0.5, room * 0.6);
+    final rect = Rect.fromLTRB(0, top + 40 + lag, size.width, size.height);
     engine.art.paint(
       canvas,
       rect,
@@ -297,5 +313,6 @@ class _HeroPainter extends CustomPainter {
       old.item != item ||
       old.engine != engine ||
       old.spin != spin ||
+      old.scroll != scroll ||
       old.top != top;
 }
