@@ -6,6 +6,7 @@ import '../../app/tokens.dart';
 import '../../debug/launch_flags.dart';
 import '../../engine/engine.dart';
 import '../../motion/haptics.dart';
+import '../../motion/reveal.dart';
 import '../../motion/sliver_scrub.dart';
 import '../../store/catalog.dart';
 import '../bag/bag_sheet.dart';
@@ -372,21 +373,35 @@ class ProductPageState extends State<ProductPage>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('01 / 360', style: KType.label),
+                            // Arrives as the page fades in over Home.
+                            const DecodeText(
+                              '01 / 360',
+                              style: KType.label,
+                              delay: Duration(milliseconds: 300),
+                            ),
                             const SizedBox(height: KSpace.s),
-                            const Text(Brand.product, style: KType.headline),
+                            const RevealText(
+                              Brand.product,
+                              style: KType.headline,
+                              delay: Duration(milliseconds: 360),
+                            ),
                             const SizedBox(height: KSpace.m),
-                            Text(
+                            RevealText(
                               'Turn it over. Every side is drawn as you '
                               'look at it.',
                               style: KType.body.copyWith(
                                 color: KColors.paperDim,
                               ),
+                              delay: const Duration(milliseconds: 480),
                             ),
                             const SizedBox(height: KSpace.l),
-                            Configurator(
-                              onFinish: _setFinish,
-                              onLens: _setLens,
+                            RevealOnSight(
+                              delay: const Duration(milliseconds: 580),
+                              distance: 24,
+                              child: Configurator(
+                                onFinish: _setFinish,
+                                onLens: _setLens,
+                              ),
                             ),
                             SizedBox(height: barSpace + KSpace.xl),
                           ],
