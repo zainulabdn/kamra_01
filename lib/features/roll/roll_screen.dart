@@ -6,6 +6,7 @@ import '../../app/scope.dart';
 import '../../app/tokens.dart';
 import '../../engine/camera_model.dart';
 import '../../motion/haptics.dart';
+import '../../motion/reveal.dart';
 import '../../store/roll.dart';
 import '../shoot/street_scene.dart';
 
@@ -16,8 +17,7 @@ class RollRoute extends PageRouteBuilder<void> {
         transitionDuration: const Duration(milliseconds: 380),
         reverseTransitionDuration: const Duration(milliseconds: 300),
         pageBuilder: (context, animation, secondary) => const RollScreen(),
-        transitionsBuilder: (context, animation, secondary, child) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionsBuilder: riseTransition,
       );
 }
 
@@ -84,19 +84,25 @@ class RollScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('ROLL', style: KType.label),
-                      const SizedBox(height: KSpace.s),
-                      Text(
-                        shots.isEmpty ? 'No frames yet.' : 'Contact sheet.',
-                        style: KType.headline,
+                      const DecodeText(
+                        'ROLL',
+                        style: KType.label,
+                        delay: Duration(milliseconds: 120),
                       ),
                       const SizedBox(height: KSpace.s),
-                      Text(
+                      RevealText(
+                        shots.isEmpty ? 'No frames yet.' : 'Contact sheet.',
+                        style: KType.headline,
+                        delay: const Duration(milliseconds: 180),
+                      ),
+                      const SizedBox(height: KSpace.s),
+                      RevealText(
                         shots.isEmpty
                             ? 'Go out and shoot. Every frame lands here.'
                             : 'Each frame is stored as the settings it was '
                                   'taken with, and drawn again now.',
                         style: KType.body.copyWith(color: KColors.paperDim),
+                        delay: const Duration(milliseconds: 300),
                       ),
                     ],
                   ),
@@ -119,18 +125,25 @@ class RollScreen extends StatelessWidget {
                           childAspectRatio: 0.56,
                         ),
                     delegate: SliverChildBuilderDelegate(
-                      (context, i) => _FrameTile(
-                        // Newest first.
-                        shot: shots[shots.length - 1 - i],
-                        onTap: () => Navigator.of(context).push(
-                          PageRouteBuilder<void>(
-                            transitionDuration: const Duration(
-                              milliseconds: 300,
+                      (context, i) => RevealOnSight(
+                        delay: Duration(
+                          milliseconds: i < 4 ? 360 + 90 * i : 90 * (i % 2),
+                        ),
+                        distance: 36,
+                        grow: 0.04,
+                        child: _FrameTile(
+                          // Newest first.
+                          shot: shots[shots.length - 1 - i],
+                          onTap: () => Navigator.of(context).push(
+                            PageRouteBuilder<void>(
+                              transitionDuration: const Duration(
+                                milliseconds: 300,
+                              ),
+                              pageBuilder: (context, a, b) =>
+                                  PhotoView(initial: shots.length - 1 - i),
+                              transitionsBuilder: (context, a, b, child) =>
+                                  FadeTransition(opacity: a, child: child),
                             ),
-                            pageBuilder: (context, a, b) =>
-                                PhotoView(initial: shots.length - 1 - i),
-                            transitionsBuilder: (context, a, b, child) =>
-                                FadeTransition(opacity: a, child: child),
                           ),
                         ),
                       ),
