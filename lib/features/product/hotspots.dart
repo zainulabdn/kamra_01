@@ -170,26 +170,69 @@ class HotspotFlowDelegate extends FlowDelegate {
       oldDelegate.visibility != visibility;
 }
 
-/// The dot: a ring with an amber centre, in a 48 px tap target.
-class HotspotDot extends StatelessWidget {
-  const HotspotDot({super.key, required this.hotspot, required this.onTap});
+/// The dot: a ring with an amber centre, in a 48 px tap target. Every few
+/// seconds a faint ring spreads out from it, like a ping, to say it can be
+/// tapped; the dots take turns. Only the dot repaints for it.
+class HotspotDot extends StatefulWidget {
+  const HotspotDot({
+    super.key,
+    required this.hotspot,
+    required this.onTap,
+    this.index = 0,
+  });
 
   final Hotspot hotspot;
   final VoidCallback onTap;
+
+  /// Its place in [hotspots], which sets its turn to ping.
+  final int index;
+
+  @override
+  State<HotspotDot> createState() => _HotspotDotState();
+}
+
+class _HotspotDotState extends State<HotspotDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ping = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2800),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ping
+        ..stop()
+        ..value = 0;
+    } else if (!_ping.isAnimating) {
+      _ping
+        ..value = (widget.index * 0.29) % 1
+        ..repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ping.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '${hotspot.name}. ${hotspot.label}',
+      label: '${widget.hotspot.name}. ${widget.hotspot.label}',
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: const SizedBox(
+        onTap: widget.onTap,
+        child: SizedBox(
           width: HotspotFlowDelegate.dotSize,
           height: HotspotFlowDelegate.dotSize,
-          child: CustomPaint(painter: _DotPainter()),
+          child: RepaintBoundary(
+            child: CustomPaint(painter: _DotPainter(_ping)),
+          ),
         ),
       ),
     );
@@ -197,26 +240,39 @@ class HotspotDot extends StatelessWidget {
 }
 
 class _DotPainter extends CustomPainter {
-  const _DotPainter();
+  _DotPainter(this.ping) : super(repaint: ping);
+
+  final Animation<double> ping;
+
+  static final Paint _fill = Paint()
+    ..color = KColors.ink.withValues(alpha: 0.55);
+  static final Paint _ring = Paint()
+    ..color = KColors.paper
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1;
+  static final Paint _centre = Paint()..color = KColors.amber;
+  final Paint _wave = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1;
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
+    // The ping spreads over the first part of each turn, then rests.
+    final t = ping.value / 0.5;
+    if (t > 0 && t < 1) {
+      final spread = 1 - (1 - t) * (1 - t);
+      _wave.color = KColors.amber.withValues(alpha: 0.6 * (1 - t));
+      canvas.drawCircle(c, 9 + 13 * spread, _wave);
+    }
     canvas
-      ..drawCircle(c, 9, Paint()..color = KColors.ink.withValues(alpha: 0.55))
-      ..drawCircle(
-        c,
-        9,
-        Paint()
-          ..color = KColors.paper
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      )
-      ..drawCircle(c, 3, Paint()..color = KColors.amber);
+      ..drawCircle(c, 9, _fill)
+      ..drawCircle(c, 9, _ring)
+      ..drawCircle(c, 3, _centre);
   }
 
   @override
-  bool shouldRepaint(_DotPainter oldDelegate) => false;
+  bool shouldRepaint(_DotPainter oldDelegate) => oldDelegate.ping != ping;
 }
 
 /// The one-line label that appears under a tapped dot.

@@ -269,6 +269,7 @@ class ProductHeroState extends State<ProductHero>
               HotspotDot(
                 key: ValueKey('hotspot-$i'),
                 hotspot: hotspots[i],
+                index: i,
                 onTap: () => _toggleHotspot(i),
               ),
               HotspotLabel(
