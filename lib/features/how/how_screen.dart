@@ -8,6 +8,7 @@ import '../../app/tokens.dart';
 import '../../debug/launch_flags.dart';
 import '../../engine/engine.dart';
 import '../../engine/lcd.dart';
+import '../../motion/reveal.dart';
 import '../../motion/sliver_scrub.dart';
 import '../product/product_scene.dart';
 import 'how_scene.dart';
@@ -19,8 +20,7 @@ class HowRoute extends PageRouteBuilder<void> {
         transitionDuration: const Duration(milliseconds: 450),
         reverseTransitionDuration: const Duration(milliseconds: 350),
         pageBuilder: (context, animation, secondary) => const HowScreen(),
-        transitionsBuilder: (context, animation, secondary, child) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionsBuilder: riseTransition,
       );
 }
 
@@ -119,19 +119,28 @@ class HowScreenState extends State<HowScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('HOW IT IS MADE', style: KType.label),
+                        const DecodeText(
+                          'HOW IT IS MADE',
+                          style: KType.label,
+                          delay: Duration(milliseconds: 120),
+                        ),
                         const SizedBox(height: KSpace.s),
-                        const Text(
+                        const RevealText(
                           'Drawn from\nnothing, every\nframe.',
                           style: KType.headline,
+                          delay: Duration(milliseconds: 180),
+                          duration: Duration(milliseconds: 900),
                         ),
                         const SizedBox(height: KSpace.m),
-                        Text(
+                        RevealText(
                           'No 3D files, no 3D engine, no pictures. The '
                           'camera is a list of numbers that Dart turns '
                           'into a picture sixty times a second. Scroll to '
                           'watch it happen, one pass at a time.',
                           style: KType.body.copyWith(color: KColors.paperDim),
+                          delay: const Duration(milliseconds: 360),
+                          duration: const Duration(milliseconds: 1000),
+                          stagger: 0.12,
                         ),
                       ],
                     ),
@@ -173,7 +182,11 @@ class HowScreenState extends State<HowScreen> {
               children: [
                 BackChevron(onPressed: () => Navigator.of(context).maybePop()),
                 const Spacer(),
-                const Text('05 / PIPELINE', style: KType.label),
+                const DecodeText(
+                  '05 / PIPELINE',
+                  style: KType.label,
+                  delay: Duration(milliseconds: 200),
+                ),
               ],
             ),
           ),
@@ -220,6 +233,7 @@ class _HowSection extends StatelessWidget {
               children: [
                 for (var i = 0; i < howStages.length; i++)
                   _Caption(
+                    index: i,
                     stage: howStages[i],
                     engine: engine,
                     progress: progress,
@@ -261,17 +275,23 @@ class _HowSection extends StatelessWidget {
 
 class _Caption extends StatelessWidget {
   const _Caption({
+    required this.index,
     required this.stage,
     required this.engine,
     required this.progress,
   });
 
+  final int index;
   final HowStage stage;
   final KamraEngine engine;
   final ValueListenable<double> progress;
 
   @override
   Widget build(BuildContext context) {
+    final weight = Derived(
+      progress,
+      () => howStageWeight(index, progress.value),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -291,11 +311,22 @@ class _Caption extends StatelessWidget {
           ],
         ),
         const SizedBox(height: KSpace.s),
-        Text(stage.title, style: KType.headline.copyWith(fontSize: 34)),
+        // The words rise as the pass comes in and sink as it goes.
+        LineReveal(
+          progress: weight,
+          child: Text(
+            stage.title,
+            style: KType.headline.copyWith(fontSize: 34),
+          ),
+        ),
         const SizedBox(height: KSpace.s),
-        Text(
-          stage.body,
-          style: KType.body.copyWith(color: KColors.paperDim, fontSize: 16),
+        LineReveal(
+          progress: weight,
+          stagger: 0.2,
+          child: Text(
+            stage.body,
+            style: KType.body.copyWith(color: KColors.paperDim, fontSize: 16),
+          ),
         ),
       ],
     );
@@ -386,10 +417,10 @@ class _Numbers extends StatelessWidget {
   Widget build(BuildContext context) {
     final inset = MediaQuery.paddingOf(context);
     final figures = [
-      (_thousands(engine.kit.model.triangleCount), 'TRIANGLES'),
-      (_thousands(engine.kit.cloud.count), 'POINTS'),
-      ('1', 'DRAW CALL'),
-      ('0', 'IMAGE FILES'),
+      (engine.kit.model.triangleCount, 'TRIANGLES'),
+      (engine.kit.cloud.count, 'POINTS'),
+      (1, 'DRAW CALL'),
+      (0, 'IMAGE FILES'),
     ];
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -401,7 +432,7 @@ class _Numbers extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('BY THE NUMBERS', style: KType.label),
+          const DecodeText('BY THE NUMBERS', style: KType.label),
           const SizedBox(height: KSpace.m),
           for (var row = 0; row < 2; row++)
             Padding(
@@ -413,29 +444,43 @@ class _Numbers extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          // The figures count up as they come into view.
+                          CountUpText(
                             figures[row * 2 + col].$1,
+                            format: _thousands,
                             style: KType.headline.copyWith(fontSize: 40),
+                            delay: Duration(milliseconds: 90 * (row * 2 + col)),
                           ),
-                          Text(figures[row * 2 + col].$2, style: KType.label),
+                          DecodeText(
+                            figures[row * 2 + col].$2,
+                            style: KType.label,
+                            delay: Duration(
+                              milliseconds: 200 + 90 * (row * 2 + col),
+                            ),
+                          ),
                         ],
                       ),
                     ),
                 ],
               ),
             ),
-          Text(
+          RevealText(
             'Everything in this app is drawn this way: the camera, the '
             'lenses, the points, the bokeh, even the icon on your home '
             'screen.',
             style: KType.body.copyWith(color: KColors.paperDim),
+            stagger: 0.12,
           ),
           const SizedBox(height: KSpace.l),
-          KPill(
-            key: const ValueKey('how-back'),
-            label: 'Back',
-            primary: false,
-            onPressed: () => Navigator.of(context).maybePop(),
+          RevealOnSight(
+            delay: const Duration(milliseconds: 160),
+            distance: 18,
+            child: KPill(
+              key: const ValueKey('how-back'),
+              label: 'Back',
+              primary: false,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
           ),
         ],
       ),
