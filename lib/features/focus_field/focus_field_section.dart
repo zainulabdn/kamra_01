@@ -8,6 +8,7 @@ import '../../app/tokens.dart';
 import '../../debug/launch_flags.dart';
 import '../../engine/lcd.dart';
 import '../../motion/haptics.dart';
+import '../../motion/reveal.dart';
 import 'aperture_dial.dart';
 import 'focus_scene.dart';
 
@@ -175,9 +176,9 @@ class FocusFieldSectionState extends State<FocusFieldSection>
                 child: const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('03 / FOCUS', style: KType.label),
+                    DecodeText('03 / FOCUS', style: KType.label),
                     SizedBox(height: KSpace.s),
-                    Text(
+                    RevealText(
                       'Play with the light.',
                       style: TextStyle(
                         fontFamily: KFonts.serif,
@@ -185,6 +186,7 @@ class FocusFieldSectionState extends State<FocusFieldSection>
                         height: 1.05,
                         color: KColors.paper,
                       ),
+                      delay: Duration(milliseconds: 80),
                     ),
                   ],
                 ),
