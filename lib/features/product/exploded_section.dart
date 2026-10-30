@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../app/lcd_text.dart';
 import '../../app/tokens.dart';
 import '../../engine/lcd.dart';
+import '../../motion/reveal.dart';
 import 'exploded_view.dart';
 
 /// What sits on top of the exploded camera while it is pinned: the caption
@@ -38,7 +39,7 @@ class ExplodedSection extends StatelessWidget {
           Positioned(
             left: KSpace.l,
             top: inset.top + 68,
-            child: const Text('02 / EXPLODED', style: KType.label),
+            child: const DecodeText('02 / EXPLODED', style: KType.label),
           ),
           // Captions: all five are laid out once, in the same place, and
           // Flow fades each in for its part of the scrub.
@@ -51,7 +52,11 @@ class ExplodedSection extends StatelessWidget {
               delegate: _CaptionFlowDelegate(progress),
               children: [
                 for (var i = 0; i < explodedCaptions.length; i++)
-                  _Caption(index: i, caption: explodedCaptions[i]),
+                  _Caption(
+                    index: i,
+                    caption: explodedCaptions[i],
+                    progress: progress,
+                  ),
               ],
             ),
           ),
@@ -89,13 +94,22 @@ class ExplodedSection extends StatelessWidget {
 }
 
 class _Caption extends StatelessWidget {
-  const _Caption({required this.index, required this.caption});
+  const _Caption({
+    required this.index,
+    required this.caption,
+    required this.progress,
+  });
 
   final int index;
   final ExplodedCaption caption;
+  final ValueListenable<double> progress;
 
   @override
   Widget build(BuildContext context) {
+    final weight = Derived(
+      progress,
+      () => ExplodedView.captionWeight(index, progress.value),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -107,11 +121,23 @@ class _Caption extends StatelessWidget {
           semanticsLabel: 'Part ${index + 1} of ${explodedCaptions.length}',
         ),
         const SizedBox(height: KSpace.s),
-        Text(caption.title, style: KType.headline.copyWith(fontSize: 34)),
+        // The words rise as the scrub reaches this part and sink as it
+        // moves on, in step with the finger.
+        LineReveal(
+          progress: weight,
+          child: Text(
+            caption.title,
+            style: KType.headline.copyWith(fontSize: 34),
+          ),
+        ),
         const SizedBox(height: KSpace.s),
-        Text(
-          caption.body,
-          style: KType.body.copyWith(color: KColors.paperDim, fontSize: 16),
+        LineReveal(
+          progress: weight,
+          stagger: 0.2,
+          child: Text(
+            caption.body,
+            style: KType.body.copyWith(color: KColors.paperDim, fontSize: 16),
+          ),
         ),
       ],
     );
