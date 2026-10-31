@@ -33,7 +33,7 @@ checked yet.
 | Screens | **12**: splash, boot, Home (6 cards), menu, product page, bag, shop, item page, Shoot, roll, photo view, how it is made |
 | Image, video, Lottie, Rive or 3D model files used by the app | **0**. The only assets it loads are two OFL fonts. The app icon and the launch-screen wordmark are pictures in the platform folders, drawn by the app's own renderer and LCD code (`test/tools/brand_assets_test.dart`). |
 | Rendering or state packages | **0**. Flutter SDK only. |
-| Lines of Dart | 13,705 in `lib/` (63 files), 6,260 in tests |
+| Lines of Dart | 15,390 in `lib/` (64 files), 6,605 in tests |
 
 ## Frame times per scene (simulator, debug build)
 
@@ -44,20 +44,20 @@ the budget per frame is 16.7 ms. "Build" is the Dart side, which includes the
 
 | Scene | Frames | Build ms: avg / p90 / worst | Raster ms: avg / p90 / worst | Over budget |
 |---|---|---|---|---|
-| Boot | 155 | 2.82 / 3.77 / 84.77 | 1.25 / 1.54 / 8.75 | 3 |
-| Home, camera turning | 182 | 1.92 / 3.15 / 8.68 | 1.09 / 1.44 / 3.04 | 0 |
-| Home, swiping the cards | 282 | 2.04 / 2.73 / 5.82 | 2.38 / 3.63 / 5.26 | 0 |
-| Glide into the product page | 65 | 0.77 / 1.34 / 2.27 | 1.53 / 2.33 / 3.23 | 0 |
-| Fling and coast | 157 | 1.82 / 2.86 / 4.58 | 1.35 / 1.71 / 3.71 | 0 |
-| Exploded lens, scrubbing | 278 | 1.65 / 2.77 / 10.00 | 1.29 / 2.00 / 3.72 | 0 |
-| Aperture ring and focus ruler | 239 | 1.84 / 3.45 / 5.27 | 1.70 / 2.50 / 3.71 | 0 |
-| Wireframe, fling and coast | 157 | 1.63 / 2.79 / 6.45 | 2.01 / 2.91 / 6.04 | 0 |
-| Lens swap (28 → 90) | 125 | 2.41 / 3.52 / 31.30 | 1.20 / 1.66 / 4.16 | 2 |
-| Shoot: viewfinder, dial, focus, shutter | 231 | 1.02 / 1.22 / 6.65 | 2.56 / 3.01 / 4.86 | 0 |
-| How it is made, scrolling every pass | 204 | 1.83 / 3.18 / 14.32 | 1.58 / 2.57 / 4.56 | 0 |
-| Shop, eight items turning while scrolling | 159 | 2.77 / 3.27 / 5.52 | 0.97 / 1.23 / 1.53 | 0 |
+| Boot | 157 | 3.20 / 3.99 / 87.73 | 0.98 / 1.26 / 3.07 | 2 |
+| Home, camera turning | 183 | 2.17 / 3.57 / 5.58 | 0.81 / 1.17 / 1.92 | 0 |
+| Home, swiping the cards | 291 | 1.69 / 2.09 / 4.42 | 1.94 / 3.06 / 5.01 | 0 |
+| Glide into the product page | 60 | 0.94 / 2.15 / 6.01 | 1.27 / 1.88 / 2.61 | 0 |
+| Fling and coast | 163 | 1.61 / 2.87 / 3.62 | 1.26 / 1.80 / 2.90 | 0 |
+| Exploded lens, scrubbing | 294 | 1.60 / 2.81 / 8.05 | 1.35 / 2.08 / 7.62 | 0 |
+| Aperture ring and focus ruler | 313 | 0.97 / 2.30 / 4.38 | 1.39 / 2.01 / 2.71 | 0 |
+| Wireframe, fling and coast | 163 | 1.82 / 4.09 / 5.01 | 1.60 / 2.85 / 6.40 | 0 |
+| Lens swap (28 → 90) | 128 | 2.74 / 4.33 / 30.78 | 1.15 / 1.58 / 3.76 | 2 |
+| Shoot: viewfinder, dial, focus, shutter | 236 | 1.05 / 2.03 / 6.91 | 2.45 / 3.33 / 4.21 | 0 |
+| How it is made, scrolling every pass | 214 | 1.88 / 3.90 / 13.24 | 1.47 / 2.71 / 6.33 | 0 |
+| Shop, eight items turning while scrolling | 157 | 2.55 / 3.25 / 3.96 | 1.19 / 1.69 / 3.80 | 0 |
 
-The slow frames (84 ms in the boot, 31 ms in the lens swap) are one-off
+The slow frames (88 ms in the boot, 31 ms in the lens swap) are one-off
 spikes. They are most likely debug-mode compilation the first time that code
 runs, but that is not proven: check them in a profile build.
 
@@ -124,8 +124,15 @@ magnitude.
   new screen is checked at the smallest and largest size with a screen
   reader switched on, which also catches semantics mistakes (it found one:
   a dial at the end of its travel offered a "decrease" with nowhere to go).
+- **Words arrive without rebuilding anything** (`test/motion/reveal_test.dart`).
+  A headline is split into lines exactly where the Text breaks it, with the
+  real fonts; each effect paints nothing at 0 and simply the Text at 1; a
+  block waits until it is scrolled into view; a price holds its new value at
+  once while the pixels roll to it. On Home the headline follows the pager
+  both ways, by exactly as far as the pager has gone, and swiping still
+  rebuilds no widget. With reduced motion everything is simply there.
 - **Contrast**: every text and background colour pair is at least 4.5:1.
-- **208 unit and widget tests** pass, plus **10 on-device tests** on the
+- **224 unit and widget tests** pass, plus **10 on-device tests** on the
   iPhone 17 simulator. The on-device tests drive the real app and read back
   the pixels the GPU drew, for example: the Paper finish turns 2,573 paper
   pixels into 28,454; WIRE draws lines, not surfaces; the lens swap finishes
@@ -170,6 +177,14 @@ magnitude.
   and frames that develop from a negative.
 - **How it is made**: the renderer's own passes, with live counts.
 - **Menu** and three more Home cards.
+- **Prices in US dollars.** The camera with its 35 is $1,890 (body $1,490;
+  lenses $520, $400 and $640; accessories from $24).
+- **Motion everywhere** (`lib/motion/reveal.dart`). Headlines rise a line at
+  a time, labels type themselves out, prices and quantities roll like an
+  odometer, blocks rise as they scroll into view, buttons give under a
+  finger, the bag count pops, hotspots ping, pages rise in, and an item's
+  picture lags behind as its page scrolls. All of it paints; none of it
+  rebuilds. The frame times above were measured with all of it in.
 
 ## Not measured or not checked yet
 
