@@ -28,10 +28,13 @@ to hide it.
 | **Shoot: the exposure triangle** | Home card 4, **Shoot**. Tap the neon sign to focus on it, then open the aperture to f/1.4 (the background melts), then drag **SHUTTER** to 1 s (the cars turn into light trails). | Lower the ISO as you lengthen the shutter, or the frame burns out: that is the lesson. |
 | **The shutter and the roll** | Press the shutter: the iris closes over the frame and the frame flies into the roll. Tap the roll, then a frame: it develops from a negative. | |
 | **How it is made** | Home card 6, **See how**. Scroll slowly through the five passes. | The draw-order pass (blue to amber) is the one people ask about. |
-| **The shop** | Home card 5, **Shop**. Every tile turns in real time. Open the flash and spin it. | |
+| **The shop** | Home card 5, **Shop**. The tiles cascade in, and every one turns in real time. Open the flash and spin it. | |
+| **Words arriving** | Swipe slowly from one Home card to the next and stop halfway: the label types itself out and the headline rises line by line, following your finger. Drag back and the words sink again. | Slower than feels natural. |
+| **Prices that roll** | On the product page tap **90** under **LENS**: the line above the lenses and the price in the bar roll over to $2,130 while the lens swaps. In the bag, tap **+**: the quantity and the total roll. | |
+| **The menu** | Tap **MENU** on Home: the rows arrive one after another, titles rising and lines typing in. Close it and they leave in reverse. | |
 
 Also worth a few seconds: swiping through the six Home cards. Every card's
-picture is live, and the text slides at different speeds.
+picture is live, and the text slides at different speeds as it arrives.
 
 For the post, use the measured numbers in `TECH_NOTES.md`. Measure the frame
 rate on a real phone first, because the simulator figures are debug-build

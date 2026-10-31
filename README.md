@@ -21,15 +21,15 @@ Flutter `Canvas`.
 |---|---|
 | Splash | The wordmark in LCD lettering on ink. iOS shows it while the app starts, and the app's first frame draws the same thing in the same place, so there is no jump. |
 | Boot | 15,000 points fly in, land on the splash's letters, burst, and re-form as the camera, which turns solid. Tap to skip. |
-| Home | Six cards in a pager: the camera, the lens opened up, the point cloud, a live viewfinder, the lens line-up and the camera as a wireframe. The text slides at different speeds (parallax). |
-| Menu | An index of every section. |
-| Product page | Drag to spin the camera, with weight and a click every 30°. Tap the hotspots. Switch between SOLID, X-RAY and WIRE. Choose a finish (Silver, Graphite, Paper) and a lens (28, 35, 90): the lens unscrews, the camera turns round, and the new one screws on. Scroll on and the lens comes apart under your finger. Further down, turn the aperture ring and slide the focus ruler to make bokeh. Specs count up. Add to bag. |
-| Shop | The three lenses and four accessories, each turning live in its tile. |
+| Home | Six cards in a pager: the camera, the lens opened up, the point cloud, a live viewfinder, the lens line-up and the camera as a wireframe. The text slides at different speeds (parallax), and arrives as each card comes to rest: the label types itself out and the headline rises a line at a time, in step with your finger. |
+| Menu | An index of every section. The rows arrive one after another: each title rises, its line types itself out and the rule under it is drawn across. |
+| Product page | Drag to spin the camera, with weight and a click every 30°. Tap the hotspots (they ping, one after another). Switch between SOLID, X-RAY and WIRE. Choose a finish (Silver, Graphite, Paper) and a lens (28, 35, 90): the lens unscrews, the camera turns round, the new one screws on, and the price rolls over to its new figure like an odometer. Scroll on and the lens comes apart under your finger. Further down, turn the aperture ring and slide the focus ruler to make bokeh. Specs count up. Add to bag. |
+| Shop | The three lenses and four accessories, each turning live in its tile. The tiles cascade in, and rise into view as you scroll. |
 | Item page | Turn a lens or an accessory with your finger, read about it, add it to the bag, or put a lens straight onto the camera. |
 | Shoot | The camera, switched on: a street at night to aim at. Aperture, shutter and ISO change the depth of field, the motion blur and the grain; tap a light to focus on it; press the shutter. |
 | Roll | Every frame you took, as a contact sheet. Open one and it develops from a negative. |
 | How it is made | Scroll, and the camera goes from bare vertices to triangles, to hidden faces dropped, to draw order, to light. |
-| Bag | Each item with its finish and lens, quantities, the total, and the notice above. No checkout. |
+| Bag | Each item with its finish and lens, quantities, the total, and the notice above. The quantities and the total roll as they change. No checkout. |
 
 Long-press the **KAMRA** wordmark on Home to show a small overlay with
 frames per second, frame time, triangles drawn and the point count.
@@ -88,6 +88,19 @@ both use it.
 text is positioned by a `FlowDelegate` that repaints from the pager position.
 Swiping moves the text, the pictures, the counter and the progress line
 without rebuilding a single widget, and a test checks that.
+
+**Words that arrive** (`lib/motion/reveal.dart`). Headlines rise into
+place a line at a time, each line through its own slot. Labels type
+themselves out, a few random characters racing ahead and locking onto the
+real letters. Prices and quantities roll to a new value column by column,
+like an odometer. Blocks rise and fade in the first time they scroll into
+view, and buttons sink under a finger and spring back. Each effect is a
+render object that only repaints. The real `Text` stays in the tree, laid
+out where it will end up, so screen readers, hit testing and the tests see
+the final words from the first frame. On Home the same effects are driven
+by the pager rather than a clock, so the words follow your finger in both
+directions and swiping still rebuilds nothing. With reduced motion,
+everything is simply there.
 
 **Weight and detents** (`lib/motion/inertia.dart`). The camera, the lenses
 and the accessories follow the finger exactly, then coast with friction
