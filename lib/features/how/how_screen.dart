@@ -288,10 +288,11 @@ class _Caption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final weight = Derived(
-      progress,
-      () => howStageWeight(index, progress.value),
-    );
+    // The words rise and sink with the scrub, unless motion is reduced.
+    final ValueListenable<double> weight =
+        MediaQuery.disableAnimationsOf(context)
+        ? kAlwaysCompleteAnimation
+        : Derived(progress, () => howStageWeight(index, progress.value));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,

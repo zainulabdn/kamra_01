@@ -106,10 +106,13 @@ class _Caption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final weight = Derived(
-      progress,
-      () => ExplodedView.captionWeight(index, progress.value),
-    );
+    final ValueListenable<double> weight =
+        MediaQuery.disableAnimationsOf(context)
+        ? kAlwaysCompleteAnimation
+        : Derived(
+            progress,
+            () => ExplodedView.captionWeight(index, progress.value),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,

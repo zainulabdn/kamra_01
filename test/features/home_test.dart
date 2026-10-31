@@ -138,6 +138,26 @@ void main() {
     expect(headline(tester, 0).t, 1);
   });
 
+  testWidgets('with reduced motion the card text is simply there', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpHome(tester);
+    expect(headline(tester, 0).t, 1);
+    final width = tester.getSize(find.byType(HomeScreen)).width;
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(HomeScreen.pagerKey)),
+    );
+    await gesture.moveBy(Offset(-width * 0.4, 0));
+    await tester.pump();
+    expect(headline(tester, 0).t, 1);
+    expect(headline(tester, 1).t, 1);
+    await gesture.up();
+    await settle(tester);
+  });
+
   testWidgets('Explore opens the product page and hands the camera over', (
     tester,
   ) async {

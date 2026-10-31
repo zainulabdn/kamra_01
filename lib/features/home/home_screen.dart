@@ -243,6 +243,8 @@ class HomeScreenState extends State<HomeScreen>
     (double, double) near,
     (double, double) intro,
   ) => Derived(_textDriver, () {
+    // With reduced motion the words stay put; only the parallax moves.
+    if (_reduceMotion) return 1;
     final closeness = 1 - (_page.value - card).abs();
     return math.min(
       span(closeness, near.$1, near.$2),
