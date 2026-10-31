@@ -1008,12 +1008,13 @@ class _PopOnRiseState extends State<PopOnRise>
     final v = _pop.value;
     return 0.45 * math.sin(math.pi * v) * (1 - v);
   });
-  late double _last = widget.value.value;
+  double _last = 0;
   bool _still = false;
 
   @override
   void initState() {
     super.initState();
+    _last = widget.value.value;
     widget.value.addListener(_changed);
   }
 

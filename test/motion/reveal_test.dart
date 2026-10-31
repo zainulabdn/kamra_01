@@ -333,4 +333,26 @@ void main() {
       await gesture.up();
     });
   });
+
+  testWidgets('PopOnRise pops when the value goes up, not down', (
+    tester,
+  ) async {
+    final count = ValueNotifier(1.0);
+    await tester.pumpWidget(
+      _frame(
+        PopOnRise(value: count, child: const SizedBox(width: 20, height: 20)),
+      ),
+    );
+    final scale = tester.renderObject<RenderScaleBy>(find.byType(ScaleBy));
+    count.value = 2;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(scale.t, greaterThan(0.1));
+    await tester.pumpAndSettle();
+    expect(scale.t.abs(), lessThan(0.001));
+    count.value = 1;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(scale.t.abs(), lessThan(0.001));
+  });
 }
