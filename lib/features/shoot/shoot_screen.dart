@@ -10,6 +10,7 @@ import '../../app/tokens.dart';
 import '../../engine/camera_model.dart';
 import '../../engine/lcd.dart';
 import '../../motion/haptics.dart';
+import '../../motion/reveal.dart';
 import '../../store/roll.dart';
 import '../roll/roll_screen.dart';
 import 'stop_dial.dart';
@@ -22,8 +23,7 @@ class ShootRoute extends PageRouteBuilder<void> {
         transitionDuration: const Duration(milliseconds: 420),
         reverseTransitionDuration: const Duration(milliseconds: 320),
         pageBuilder: (context, animation, secondary) => const ShootScreen(),
-        transitionsBuilder: (context, animation, secondary, child) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionsBuilder: riseTransition,
       );
 }
 
@@ -263,7 +263,11 @@ class ShootScreenState extends State<ShootScreen>
                     BackChevron(
                       onPressed: () => Navigator.of(context).maybePop(),
                     ),
-                    const Text('SHOOT', style: KType.label),
+                    const DecodeText(
+                      'SHOOT',
+                      style: KType.label,
+                      delay: Duration(milliseconds: 160),
+                    ),
                     const Spacer(),
                     _RollPill(onTap: _openRoll),
                   ],
