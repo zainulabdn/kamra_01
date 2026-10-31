@@ -8,6 +8,7 @@ import '../../engine/engine.dart';
 import '../../engine/lcd.dart';
 import '../../engine/math3d.dart';
 import '../../motion/haptics.dart';
+import '../../motion/reveal.dart';
 import '../../store/bag.dart';
 import '../../store/catalog.dart';
 
@@ -62,14 +63,17 @@ class BagSheet extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Text('BAG', style: KType.label),
+                      const DecodeText('BAG', style: KType.label),
                       const Spacer(),
-                      LcdValue(
+                      PopOnRise(
                         value: engine.bagCount,
-                        format: _two,
-                        cells: 2,
-                        height: 14,
-                        color: KColors.amber,
+                        child: LcdValue(
+                          value: engine.bagCount,
+                          format: _two,
+                          cells: 2,
+                          height: 14,
+                          color: KColors.amber,
+                        ),
                       ),
                     ],
                   ),
@@ -78,7 +82,7 @@ class BagSheet extends StatelessWidget {
                   if (lines.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: KSpace.xl),
-                      child: Text(
+                      child: RevealText(
                         'Nothing in the bag yet.',
                         style: KType.headline.copyWith(fontSize: 30),
                       ),
@@ -90,8 +94,17 @@ class BagSheet extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         itemCount: lines.length,
                         separatorBuilder: (_, _) => const Divider(),
-                        itemBuilder: (context, i) =>
-                            _LineRow(index: i, line: lines[i], engine: engine),
+                        // The lines rise in one after another as the
+                        // sheet comes up.
+                        itemBuilder: (context, i) => RevealOnSight(
+                          delay: Duration(milliseconds: 120 + 70 * i),
+                          distance: 22,
+                          child: _LineRow(
+                            index: i,
+                            line: lines[i],
+                            engine: engine,
+                          ),
+                        ),
                       ),
                     ),
                     const Divider(),
@@ -100,9 +113,10 @@ class BagSheet extends StatelessWidget {
                       children: [
                         const Text('TOTAL', style: KType.label),
                         const Spacer(),
-                        Text(
+                        // Rolls up and down with every change.
+                        RollText(
                           formatPrice(bag.total),
-                          key: const ValueKey('bag-total'),
+                          textKey: const ValueKey('bag-total'),
                           style: KType.mono.copyWith(fontSize: 16),
                         ),
                       ],
@@ -202,9 +216,9 @@ class _LineRow extends StatelessWidget {
             excludeSemantics: true,
             child: SizedBox(
               width: 28,
-              child: Text(
+              child: RollText(
                 line.quantity.toString().padLeft(2, '0'),
-                key: ValueKey('bag-qty-$index'),
+                textKey: ValueKey('bag-qty-$index'),
                 textAlign: TextAlign.center,
                 style: KType.mono,
               ),
@@ -239,13 +253,16 @@ class _Stepper extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 48,
-          child: CustomPaint(painter: _SignPainter(minus)),
+      child: PressScale(
+        depth: 0.15,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 48,
+            child: CustomPaint(painter: _SignPainter(minus)),
+          ),
         ),
       ),
     );
