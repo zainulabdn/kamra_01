@@ -1,0 +1,397 @@
+import 'package:flutter/material.dart';
+
+import '../../app/pills.dart';
+import '../../app/scope.dart';
+import '../../app/tokens.dart';
+import '../../debug/launch_flags.dart';
+import '../../engine/engine.dart';
+import '../../motion/haptics.dart';
+import '../../motion/sliver_scrub.dart';
+import '../bag/bag_sheet.dart';
+import '../focus_field/focus_field_section.dart';
+import '../home/home_layout.dart';
+import '../scene_layout.dart';
+import 'buy_bar.dart';
+import 'exploded_section.dart';
+import 'exploded_view.dart';
+import 'product_hero.dart';
+import 'product_scene.dart';
+import 'specs_section.dart';
+
+/// Opens the product page. The page animates itself: its background and
+/// text fade in while the camera glides from its place on the Home card.
+class ProductRoute extends PageRoute<void> {
+  ProductRoute({required this.card});
+
+  /// Home card the page was opened from (0 camera, 1 lens, 2 X-ray).
+  final int card;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 700);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => ProductPage(card: card, transition: animation);
+}
+
+/// The product page: one scroll view over a single 3D scene.
+///
+/// 1. 360 hero   2. exploded lens (scroll-scrubbed)   3. focus playground
+/// 4. specs      and a bar pinned to the bottom with the price and the bag.
+class ProductPage extends StatefulWidget {
+  const ProductPage({super.key, required this.card, required this.transition});
+
+  final int card;
+  final Animation<double> transition;
+
+  /// Key of the repaint boundary around the 3D scene (used by tests).
+  static const Key sceneKey = ValueKey('product-scene');
+
+  @override
+  State<ProductPage> createState() => ProductPageState();
+}
+
+class ProductPageState extends State<ProductPage>
+    with TickerProviderStateMixin {
+  final ScrollController _scroll = ScrollController();
+  final ProductSceneState _scene = ProductSceneState();
+  final ScrubState _scrub = ScrubState();
+  final GlobalKey _bagKey = GlobalKey(), _buyKey = GlobalKey();
+  final GlobalKey _specsKey = GlobalKey(), _stackKey = GlobalKey();
+  late final Animation<double> _contentFade = CurvedAnimation(
+    parent: widget.transition,
+    curve: const Interval(0.1, 0.8, curve: Curves.easeOut),
+    reverseCurve: const Interval(0.2, 1, curve: Curves.easeIn),
+  );
+  // The add-to-bag button: into a tick, hold, and back.
+  late final AnimationController _add = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1900),
+  );
+  late final Animation<double> _added = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 0.0,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 22,
+    ),
+    TweenSequenceItem(tween: ConstantTween(1.0), weight: 56),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.0,
+        end: 0.0,
+      ).chain(CurveTween(curve: Curves.easeIn)),
+      weight: 22,
+    ),
+  ]).animate(_add);
+  late final AnimationController _flight = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 750),
+  );
+  late final FlyingPointsPainter _fly = FlyingPointsPainter(_flight);
+  late final AnimationController _specCount = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+  late KamraEngine _engine;
+  ExplodedView? _exploded;
+  bool _jumped = false, _reduceMotion = false, _specCheck = false;
+
+  @visibleForTesting
+  ProductSceneState get scene => _scene;
+
+  @visibleForTesting
+  ScrollController get scroll => _scroll;
+
+  @visibleForTesting
+  ScrubState get scrub => _scrub;
+
+  @visibleForTesting
+  AnimationController get specCount => _specCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _scene.card = widget.card;
+    widget.transition.addStatusListener(_onTransition);
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _engine = KamraScope.of(context);
+    _exploded ??= ExplodedView(_engine);
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // With reduced motion the camera fades in rather than gliding, and the
+    // figures are simply there.
+    if (widget.transition.status != AnimationStatus.reverse) {
+      _scene.glide = widget.card != 1 && !_reduceMotion;
+    }
+    if (_reduceMotion) _specCount.value = 1;
+    if ((kScrubTo >= 0 || kFocusPreset.isNotEmpty || kShowSpecs) && !_jumped) {
+      // Screenshot helpers: go straight to a point in the exploded scrub,
+      // or to the focus playground just after it.
+      _jumped = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final end = _scrub.start + _scrub.distance;
+        _scroll.jumpTo(
+          kShowSpecs
+              ? _scroll.position.maxScrollExtent
+              : kFocusPreset.isNotEmpty
+              ? end + _scroll.position.viewportDimension
+              : _scrub.start + _scrub.distance * kScrubTo,
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.transition.removeStatusListener(_onTransition);
+    _scroll.dispose();
+    _scrub.dispose();
+    _add.dispose();
+    _flight.dispose();
+    _specCount.dispose();
+    super.dispose();
+  }
+
+  void _onTransition(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) {
+      // Leaving. The camera can only glide home if it still looks like the
+      // card it came from and is still at the top of the page.
+      final xray = _engine.xray.value;
+      final sameLook =
+          (widget.card == 0 && xray < 0.5) || (widget.card == 2 && xray > 0.5);
+      final atTop = !_scroll.hasClients || _scroll.offset < 40;
+      _scene.glide = sameLook && atTop && !_reduceMotion;
+      if (_scene.glide) {
+        // Land exactly as that card draws it.
+        _engine.xray.value = widget.card == 2 ? 1 : 0;
+      } else {
+        _engine.heroOwner.value = KamraEngine.homeOwnsHero;
+      }
+    } else if (status == AnimationStatus.dismissed) {
+      _engine.heroOwner.value = KamraEngine.homeOwnsHero;
+    }
+  }
+
+  // The specification figures count up the first time they scroll into view.
+  // Scroll notifications arrive before the new layout, so the check waits
+  // for the end of the frame to see where the figures really are.
+  void _onScroll() {
+    if (_specCount.value > 0 || _specCount.isAnimating || _specCheck) return;
+    _specCheck = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _specCheck = false;
+      if (!mounted || _specCount.value > 0 || _specCount.isAnimating) return;
+      final box = _specsKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.attached || !box.hasSize) return;
+      final top = box.localToGlobal(Offset.zero).dy;
+      if (top < MediaQuery.sizeOf(context).height * 0.7) _specCount.forward();
+    });
+  }
+
+  void _addToBag() {
+    if (_add.isAnimating) return;
+    Haptics.confirm();
+    void land() =>
+        _engine.bagCount.value = (_engine.bagCount.value + 1).clamp(0, 99);
+    _add.forward(from: 0);
+    if (_reduceMotion) {
+      land();
+      return;
+    }
+    // A few points fly from the button to the bag; the count goes up when
+    // they get there.
+    final stack = _stackKey.currentContext!.findRenderObject()! as RenderBox;
+    Offset centreOf(GlobalKey key) {
+      final box = key.currentContext!.findRenderObject()! as RenderBox;
+      return stack.globalToLocal(
+        box.localToGlobal(box.size.center(Offset.zero)),
+      );
+    }
+
+    _fly
+      ..from = centreOf(_buyKey) + const Offset(60, 0)
+      ..to = centreOf(_bagKey);
+    _flight.forward(from: 0).whenComplete(land);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context);
+    final barSpace = BuyBar.height + inset.bottom;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        return Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            key: _stackKey,
+            fit: StackFit.expand,
+            children: [
+              // Background fades in over Home.
+              FadeTransition(
+                opacity: _contentFade,
+                child: const ColoredBox(color: KColors.ink),
+              ),
+              // The camera, at full strength from the first frame.
+              IgnorePointer(
+                child: RepaintBoundary(
+                  key: ProductPage.sceneKey,
+                  child: CustomPaint(
+                    painter: ProductScenePainter(
+                      engine: _engine,
+                      scroll: _scroll,
+                      transition: widget.transition,
+                      state: _scene,
+                      scrub: _scrub,
+                      exploded: _exploded!,
+                      insetTop: inset.top,
+                      bottomReserve:
+                          inset.bottom +
+                          HomeLayout.bottomReserve(
+                            size.width,
+                            MediaQuery.textScalerOf(context),
+                          ),
+                    ),
+                  ),
+                ),
+              ),
+              // Scrolling content, see-through where the camera shows.
+              FadeTransition(
+                opacity: _contentFade,
+                child: CustomScrollView(
+                  controller: _scroll,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: SceneLayout.productHeroHeight(size),
+                        child: const ProductHero(),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: KSpace.l,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('01 / 360', style: KType.label),
+                            const SizedBox(height: KSpace.s),
+                            const Text(Brand.product, style: KType.headline),
+                            const SizedBox(height: KSpace.m),
+                            Text(
+                              'Turn it over. Every side is drawn as you '
+                              'look at it.',
+                              style: KType.body.copyWith(
+                                color: KColors.paperDim,
+                              ),
+                            ),
+                            SizedBox(height: barSpace + KSpace.xl),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverScrub(
+                      scrubDistance: size.height * ExplodedView.scrubScreens,
+                      state: _scrub,
+                      child: ExplodedSection(
+                        progress: _scrub.progress,
+                        bottomInset: BuyBar.height,
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: size.height,
+                        child: const FocusFieldSection(
+                          bottomInset: BuyBar.height,
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: SpecsSection(key: _specsKey, count: _specCount),
+                    ),
+                    SliverToBoxAdapter(child: SizedBox(height: barSpace)),
+                  ],
+                ),
+              ),
+              // A fade behind the top bar, so the page scrolling under it
+              // never collides with the buttons.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: inset.top + 64,
+                child: IgnorePointer(
+                  child: FadeTransition(
+                    opacity: _contentFade,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [KColors.ink, KColors.ink, Color(0x000A0A0B)],
+                          stops: [0, 0.62, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Top bar.
+              Positioned(
+                top: inset.top + KSpace.xs,
+                left: KSpace.s,
+                right: KSpace.l,
+                child: FadeTransition(
+                  opacity: _contentFade,
+                  child: Row(
+                    children: [
+                      BackChevron(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      const Spacer(),
+                      BagPill(
+                        key: _bagKey,
+                        onPressed: () => showBagSheet(context),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Price and bag, pinned to the bottom.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: FadeTransition(
+                  opacity: _contentFade,
+                  child: BuyBar(key: _buyKey, added: _added, onAdd: _addToBag),
+                ),
+              ),
+              // The points that fly to the bag.
+              IgnorePointer(child: CustomPaint(painter: _fly)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
