@@ -128,6 +128,15 @@ frames per second, frame time, triangles drawn and the point count.
 
 ## How it works
 
+The how-it-is-made screen shows the pipeline on the real renderer, one pass
+at a time:
+
+<p align="center">
+  <img src="docs/media/pipeline.png" alt="The camera five times: vertices, triangles, hidden faces dropped, draw order in blue to amber, and lit" width="100%">
+</p>
+
+### Rendering
+
 **Real-time 3D on a Canvas** (`lib/engine/`). Every part of the camera is
 generated at startup: barrels and glass by revolving a 2D outline
 (`lathe`), the body as a box with rounded edges, the iris from nine flat
@@ -152,8 +161,9 @@ it.
 
 **Wireframe** (`lib/engine/wireframe.dart`). Edges are found once, with the
 triangle on each side. Each frame keeps the edges of faces that look at you,
-from the screen positions the renderer has already worked out, and draws
-them with one `drawRawPoints(PointMode.lines)` call per colour.
+using the screen positions the renderer has already worked out, and turns
+each kept edge into a thin quad. All of them go to the GPU in one
+`drawVertices` call, from buffers that never change size.
 
 **Point cloud** (`lib/engine/point_cloud.dart`). 15,000 points are scattered
 over the camera's surface, more where there is more surface, from a fixed
@@ -168,6 +178,12 @@ extra segments for letters, each segment a small polygon. Glyph paths are
 built once per size and reused, with the unlit segments drawn faintly behind,
 like a camera's top LCD. Numbers are written digit by digit into a fixed
 buffer, so a readout that changes every frame never creates a string.
+
+**Accessories** (`lib/engine/accessories.dart`). Generated like the camera:
+a hood, a flash, a thumb grip and a soft release, each a few convex parts
+stacked along one axis, which gives them an exact draw order too.
+
+### Motion
 
 **Scroll-scrubbed sections** (`lib/motion/sliver_scrub.dart`). A custom
 `RenderSliver` holds its child still, filling the screen, while you scroll a
@@ -199,6 +215,13 @@ and the accessories follow the finger exactly, then coast with friction
 after a fling and settle into the nearest 30° detent. Each detent fires a
 haptic tick, rate-limited so a fast spin does not buzz.
 
+**One camera, handed between screens** (`lib/engine/engine.dart`). The
+camera's pose, finish and lens are shared. When you tap Explore, the product
+page takes over drawing it and moves it from its place on the card to its
+place on the page, so it keeps its angle the whole way.
+
+### Light
+
 **Bokeh** (`lib/features/focus_field/focus_scene.dart`). A night scene of
 5,910 points of light at eight distances. Each distance gets one blur radius
 from the thin-lens rule, `|1/distance − 1/focus| / f-number`, and is drawn as
@@ -218,19 +241,12 @@ street decide the exposure; ISO also adds grain. A photo is stored as the
 ten numbers it was taken with, and the roll draws every frame again from
 them, so the roll holds no pictures at all.
 
-**Accessories** (`lib/engine/accessories.dart`). Generated like the camera:
-a hood, a flash, a thumb grip and a soft release, each a few convex parts
-stacked along one axis, which gives them an exact draw order too.
+### Drawn by the app itself
 
 **How it is made** (`lib/features/how/`). The real renderer, asked for less:
 its projected vertices as dots, its edges as lines with and without culling,
 its parts coloured by their place in the draw order with the lighting turned
 off, and finally lit.
-
-**One camera, handed between screens** (`lib/engine/engine.dart`). The
-camera's pose, finish and lens are shared. When you tap Explore, the product
-page takes over drawing it and moves it from its place on the card to its
-place on the page, so it keeps its angle the whole way.
 
 **Icon and splash** (`test/tools/brand_assets_test.dart`). The icon is the
 lens, drawn by the app's own renderer; the launch screen is the wordmark,
