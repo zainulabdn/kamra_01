@@ -254,9 +254,31 @@ drawn by the app's own LCD code, at exactly the size and place the boot
 draws it. A tool test renders both and writes them into the iOS and Android
 folders.
 
+## By the numbers
+
+| | |
+|---|---|
+| Triangles in the camera | **9,550**, with any of the three lenses |
+| Points in the point cloud | **15,000** |
+| Points of light in the focus playground | **5,910**, at 8 distances |
+| Lights in the Shoot street | **2,816**, plus 12 moving |
+| Edges in the wireframe | **15,266** |
+| Draw calls for the solid camera | **1** per frame |
+| Image, video, Lottie, Rive or 3D files in the app | **0** |
+| Rendering or state packages | **0** |
+| Lines of Dart | 15,390 in `lib/`, 6,605 in tests |
+| Unit and widget tests | **224**, plus on-device integration tests |
+
+Frame times for every scene, and what has not been measured yet, are in
+[`TECH_NOTES.md`](TECH_NOTES.md).
+
 ## Run it
 
+You need Flutter 3.47 (Dart 3.13) and, for iOS, Xcode.
+
 ```sh
+git clone https://github.com/zainulabdn/kamra_01.git
+cd kamra_01
 flutter run                                   # the app
 flutter test                                  # unit and widget tests
 flutter test integration_test/engine_test.dart -d <device>   # on a device
@@ -287,10 +309,37 @@ KAMRA_BRAND=1 flutter test test/tools/brand_assets_test.dart
 app on a given screen or state, for screenshots: a Home card, a finish, a
 lens, a view, the shop, Shoot, a roll of frames, and more.
 
-`RECORDING.md` lists the best moments to film. `TECH_NOTES.md` has the
-measured numbers and what has not been checked yet.
+## Project structure
+
+```text
+lib/
+├── app/            tokens (colour, type, spacing), theme, pills, LCD text, the shared scope
+├── engine/         the 3D renderer: meshes, generators, camera, lenses, finishes,
+│                   accessories, wireframe, point cloud, LCD segments
+├── motion/         inertia and detents, haptics, parallax, scroll scrubbing, reveals
+├── store/          catalogue and prices, bag, roll of frames, shot settings
+├── debug/          the performance overlay and the screenshot launch flags
+└── features/
+    ├── boot/          splash and the particle boot
+    ├── home/          six cards in a pager
+    ├── menu/          the index
+    ├── product/       product page, hotspots, configurator, lens swap, exploded view, specs
+    ├── focus_field/   aperture ring, focus ruler, bokeh
+    ├── shop/          shop grid and item pages
+    ├── bag/           the bag sheet
+    ├── shoot/         the night street and the exposure dials
+    ├── roll/          contact sheet and photo view
+    └── how/           how it is made
+```
+
+[`RECORDING.md`](RECORDING.md) lists the best moments to film, and
+[`TECH_NOTES.md`](TECH_NOTES.md) has the measured numbers. The pictures in
+`docs/media/` are screenshots and screen recordings for this page; the app
+itself does not use them.
 
 ## Licence
 
-Code: MIT, see `LICENSE`. Fonts: Instrument Serif and JetBrains Mono, both
-under the SIL Open Font License (licences in `assets/fonts/`).
+Code: MIT, see [`LICENSE`](LICENSE). Fonts: Instrument Serif and JetBrains
+Mono, both under the SIL Open Font License (licences in `assets/fonts/`).
+
+<p align="center"><sub>If you enjoyed this, a ⭐ helps other people find it.</sub></p>
