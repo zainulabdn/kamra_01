@@ -204,6 +204,9 @@ class _LensChip extends StatelessWidget {
             duration: const Duration(milliseconds: 200),
             width: 84,
             height: 48,
+            // The two sizes of type share a baseline; the pair as a whole
+            // sits in the middle of the pill.
+            alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: selected ? KColors.graphite : null,
               shape: StadiumBorder(
@@ -213,7 +216,7 @@ class _LensChip extends StatelessWidget {
               ),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
