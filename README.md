@@ -1,21 +1,113 @@
-# KAMRA 01
+<p align="center">
+  <img src="docs/media/banner.png" alt="KAMRA 01, a Flutter UI concept: a camera store where not a single pixel is an image" width="100%">
+</p>
 
-A product store for a camera that does not exist, where not a single pixel is
-an image. The camera is real-time 3D, the particles and the bokeh are points
-of light, and the motion follows your finger. All of it is drawn in Dart on a
-Flutter `Canvas`.
+<h1 align="center">KAMRA 01</h1>
+
+<p align="center">
+  <b>A Flutter UI concept: a camera store where not a single pixel is an image.</b><br>
+  Real-time 3D, scroll-driven animation and kinetic type, all drawn in Dart on a Flutter <code>Canvas</code>.
+</p>
+
+<p align="center">
+  <a href="https://flutter.dev"><img alt="Flutter 3.47" src="https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter&logoColor=white"></a>
+  <a href="https://dart.dev"><img alt="Dart 3.13" src="https://img.shields.io/badge/Dart-3.13-0175C2?logo=dart&logoColor=white"></a>
+  <img alt="Platform: iOS" src="https://img.shields.io/badge/platform-iOS-111111?logo=apple&logoColor=white">
+  <img alt="Image assets: 0" src="https://img.shields.io/badge/image%20assets-0-FFB000?labelColor=0A0A0B">
+  <img alt="Dependencies: Flutter SDK only" src="https://img.shields.io/badge/dependencies-Flutter%20SDK%20only-FFB000?labelColor=0A0A0B">
+  <img alt="224 tests" src="https://img.shields.io/badge/tests-224-2EA44F">
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-lightgrey"></a>
+</p>
+
+<p align="center">
+  <a href="#see-it-move">See it move</a> ·
+  <a href="#screens">Screens</a> ·
+  <a href="#whats-inside">What's inside</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="TECH_NOTES.md">Tech notes</a>
+</p>
+
+<br>
+
+A product store for a camera that does not exist. The camera is real-time 3D
+that you turn with a finger, its lens comes apart as you scroll, the bokeh is
+thousands of points of light, and every headline arrives a line at a time.
+None of it is a picture. All of it is drawn in Dart, every frame.
+
+- **No image, video, Lottie, Rive or 3D model files in the app.** The only
+  assets it loads are two open-licence fonts.
+- **No rendering packages.** Flutter SDK only.
+- **9,550 triangles and 15,000 points**, transformed in Dart every frame. The
+  solid camera reaches the GPU in a single `drawVertices` call.
 
 > KAMRA is a fictional brand. Concept by Zain ul abideen. Nothing here is for sale.
 
-- **No image, video, Lottie, Rive or 3D model files in the app.** The only
-  assets it loads are two open-licence fonts. The app icon and the launch
-  screen are pictures (iOS needs files for those), and the app's own code
-  draws them: see "Icon and splash" below.
-- **No rendering packages.** Flutter SDK only.
-- **9,550 triangles and 15,000 points**, transformed in Dart every frame, for
-  a camera you can fit with three lenses, in three finishes.
+## See it move
 
-## What is in it
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/media/demo-home.gif" width="240" alt="Boot: points fly onto the KAMRA wordmark, burst and become the camera; then the Home cards are swiped">
+      <br><b>Boot and Home</b>
+      <br><sub>15,000 points become the camera. Swipe the cards and the words follow your finger.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/media/demo-spin.gif" width="240" alt="The product page: the camera is dragged, flung and switched to X-ray and wireframe">
+      <br><b>Turn it over</b>
+      <br><sub>Drag with weight and 30° detents, then X-ray and wireframe, live.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/media/demo-configure.gif" width="240" alt="Choosing the Paper finish and the 90 mm lens, then Graphite and the 28 mm">
+      <br><b>Finish and lens</b>
+      <br><sub>The lens unscrews, the new one screws on, the price rolls over.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/media/demo-exploded.gif" width="240" alt="Scrolling the product page: the lens comes apart group by group, with a caption for each">
+      <br><b>Scroll it apart</b>
+      <br><sub>The camera pins and the lens comes apart under your finger.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/media/demo-focus.gif" width="240" alt="The focus playground: the aperture ring turns and the focus ruler slides, the lights blur into discs">
+      <br><b>Play with the light</b>
+      <br><sub>Turn the aperture ring, slide the focus: 5,910 points of light become bokeh.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/media/demo-shop.gif" width="240" alt="The shop grid, a lens page, add to bag, and the bag total rolling">
+      <br><b>Shop and bag</b>
+      <br><sub>Every tile turns live. Spin a lens, add it, and the total rolls.</sub>
+    </td>
+  </tr>
+</table>
+
+<!-- Demo video: edit this file on GitHub and drag the MP4 onto this line for an inline player. -->
+
+## Screens
+
+<table>
+  <tr>
+    <td align="center" valign="top"><img src="docs/media/screens/home.png" width="176" alt="Home: the camera above the headline Light, held still"><br><sub><b>Home</b><br>Six live cards</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/product.png" width="176" alt="The product page with hotspots on the camera"><br><sub><b>Product</b><br>360° with hotspots</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/configure.png" width="176" alt="The camera in the Paper finish with the 90 mm lens, and the choices below it"><br><sub><b>Configure</b><br>3 finishes, 3 lenses</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/shop.png" width="176" alt="The shop: a grid of tiles, each with a camera or lens turning"><br><sub><b>Shop</b><br>Eight items, all 3D</sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/media/screens/exploded.png" width="176" alt="The exploded lens: the rear group caption under the parted lens"><br><sub><b>Exploded lens</b><br>Scroll to take it apart</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/bokeh.png" width="176" alt="The focus playground at f/1.4 with large bokeh discs"><br><sub><b>Focus playground</b><br>Thin-lens bokeh</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/wireframe.png" width="176" alt="The camera as a wireframe"><br><sub><b>Wireframe</b><br>15,266 edges, one draw call</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/xray.png" width="176" alt="The camera as a cloud of points"><br><sub><b>X-ray</b><br>15,000 points</sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/media/screens/shoot.png" width="176" alt="Shoot: a night street in the viewfinder, with aperture, shutter and ISO dials"><br><sub><b>Shoot</b><br>A night street to expose</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/roll.png" width="176" alt="A developed frame from the roll"><br><sub><b>Roll</b><br>Each frame is ten numbers</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/menu.png" width="176" alt="The menu: Camera, Lenses and more, Shoot, Roll, How it is made"><br><sub><b>Menu</b><br>Rows that arrive in turn</sub></td>
+    <td align="center" valign="top"><img src="docs/media/screens/bag.png" width="176" alt="The bag sheet with a camera, a flash and a lens hood"><br><sub><b>Bag</b><br>Totals that roll</sub></td>
+  </tr>
+</table>
+
+## What's inside
 
 | Screen | What happens |
 |---|---|
